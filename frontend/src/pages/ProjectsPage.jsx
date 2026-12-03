@@ -19,6 +19,7 @@ import {
   updateProjectSection,
 } from '../api.js';
 import ProjectUsersDialog, { UsersButton } from './ProjectUsersDialog.jsx';
+import { pmoReportStatus } from './reportTone.js';
 
 const emptyForm = {
   name: '',
@@ -270,8 +271,10 @@ function LabelPicker({ labels, selectedNames, onToggle }) {
 
 function ProjectRow({ row, canEdit, canArrange, labelFor, onOpen, onOpenUsers, onArchive, onDragStart, onDragEnd }) {
   const noPmo = !row.reports_with_pmo;
+  const reportStatus = noPmo ? '' : pmoReportStatus(row);
+  const rowClass = noPmo ? 'project-row--no-pmo' : (reportStatus ? `project-row--report-${reportStatus}` : undefined);
   return (
-    <tr className={noPmo ? 'project-row--no-pmo' : undefined}>
+    <tr className={rowClass}>
       {canArrange ? (
         <td className="drag-col">
           <DragHandle
@@ -313,7 +316,7 @@ function ProjectRow({ row, canEdit, canArrange, labelFor, onOpen, onOpenUsers, o
       </td>
       <td className="status-col">
         <span className="status-label">
-          <span className={`status-text status-text--${row.status}`}>{labelFor(row.status)}</span>
+          <span className={`status-text status-text--${row.status}${noPmo ? ' status-text--report-none' : (reportStatus ? ` status-text--report-${reportStatus}` : '')}`}>{labelFor(row.status)}</span>
           {row.archived ? <span className="flag">Archived</span> : null}
         </span>
       </td>

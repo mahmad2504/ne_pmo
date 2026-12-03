@@ -14,7 +14,7 @@
       "username": "alice",
       "password": "alice123",
       "firstName": "Alice",
-      "lastName": "User",
+      "lastName": "",
       "email": "alice@example.com",
       "roles": ["user"]
     },
@@ -22,7 +22,7 @@
       "username": "bob",
       "password": "bob123",
       "firstName": "Bob",
-      "lastName": "Admin",
+      "lastName": "",
       "email": "bob@example.com",
       "roles": ["user", "admin"]
     }

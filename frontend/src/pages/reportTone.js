@@ -22,8 +22,20 @@ export function reportToneClass(project) {
   if (!reportDate) return 'report-tone report-tone--delay';
   const today = localToday();
   if (reportDate === today) return 'report-tone report-tone--today';
-  if (calendarDaysBetween(reportDate, today) > project.report_cadence_days) {
+  if (calendarDaysBetween(reportDate, today) >= project.report_cadence_days) {
     return 'report-tone report-tone--delay';
   }
   return 'report-tone report-tone--current';
+}
+
+export function pmoReportStatus(project) {
+  if (!project?.reports_with_pmo || project.report_cadence_days == null) return '';
+  const reportDate = reportDay(project.latest_report_at);
+  if (!reportDate) return 'late';
+  const today = localToday();
+  if (reportDate === today) return 'today';
+  const days = calendarDaysBetween(reportDate, today);
+  if (days >= project.report_cadence_days + 3) return 'overdue';
+  if (days >= project.report_cadence_days) return 'late';
+  return 'current';
 }

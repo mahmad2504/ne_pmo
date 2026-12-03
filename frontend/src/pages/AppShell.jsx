@@ -33,8 +33,13 @@ function initials(label) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+function displayName(session) {
+  const full = String(session.name || session.username || '').trim();
+  return full.split(/\s+/).filter(Boolean)[0] || full;
+}
+
 export default function AppShell({ session, view, onNavigate, children }) {
-  const label = session.name || session.username;
+  const label = displayName(session);
   const role = session.roles.includes('admin') ? 'admin' : 'user';
 
   return (
@@ -72,7 +77,7 @@ export default function AppShell({ session, view, onNavigate, children }) {
             <span className="sidebar__avatar" aria-hidden="true">{initials(label)}</span>
             <span className="sidebar__identity">
               <span className="sidebar__name">{label}</span>
-              <Badge variant="secondary" className={`role role-${role}`}>{role}</Badge>
+              <Badge variant="secondary" className={`sidebar__role role role-${role}`}>{role}</Badge>
             </span>
           </div>
           <ThemeToggle className="theme-toggle" />

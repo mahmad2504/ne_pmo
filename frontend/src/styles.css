@@ -214,7 +214,8 @@ h2 { margin: 0; font-size: 0.95rem; font-weight: 600; }
   font-weight: 700;
   letter-spacing: 0.02em;
 }
-.sidebar__identity { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; min-width: 0; }
+.sidebar__identity { display: flex; flex-direction: row; align-items: center; gap: 0.4rem; min-width: 0; }
+.sidebar__role.role { padding: 0 0.28rem; font-size: 0.5rem; line-height: 1.35; letter-spacing: 0.03em; }
 .sidebar__name {
   max-width: 100%;
   overflow: hidden;
@@ -520,9 +521,12 @@ input[type="checkbox"], input[type="radio"] {
   text-transform: uppercase;
 }
 .flag--no-pmo {
+  padding: 0.02rem 0.32rem;
   color: oklch(0.46 0.12 70);
   border-color: color-mix(in oklch, oklch(0.62 0.14 70) 50%, var(--border));
   background: color-mix(in oklch, oklch(0.78 0.14 85) 28%, var(--card));
+  font-size: 0.52rem;
+  letter-spacing: 0.03em;
 }
 .company-label { display: inline-flex; align-items: center; vertical-align: middle; gap: 0.4rem; margin-right: 0.75rem; }
 .company-label--icon { gap: 0; margin-right: 0.3rem; }
@@ -625,15 +629,30 @@ input[type="checkbox"], input[type="radio"] {
 .people-table th { font-size: 0.65rem; }
 .data tr.data-row--resigned { color: var(--muted-foreground); }
 .data tr.data-row--resigned .btn--danger { color: var(--destructive); }
-.data tr.project-row--no-pmo td {
-  background: color-mix(in oklch, oklch(0.78 0.14 85) 18%, var(--card));
-}
 .data tr.project-row--no-pmo td:first-child {
-  box-shadow: inset 3px 0 0 oklch(0.62 0.14 70);
+  box-shadow:
+    inset 3px 0 0 oklch(0.62 0 0),
+    inset 10px 0 8px -6px color-mix(in oklch, oklch(0.62 0 0) 40%, transparent);
 }
-.data tbody tr.project-row--no-pmo:hover td,
-.dark .data tbody tr.project-row--no-pmo:hover td {
-  background: color-mix(in oklch, var(--muted) 55%, transparent);
+.data tr.project-row--report-current td:first-child {
+  box-shadow:
+    inset 3px 0 0 oklch(0.62 0.13 205),
+    inset 10px 0 8px -6px color-mix(in oklch, oklch(0.62 0.13 205) 40%, transparent);
+}
+.data tr.project-row--report-today td:first-child {
+  box-shadow:
+    inset 3px 0 0 oklch(0.62 0.22 145),
+    inset 10px 0 8px -6px color-mix(in oklch, oklch(0.62 0.22 145) 40%, transparent);
+}
+.data tr.project-row--report-late td:first-child {
+  box-shadow:
+    inset 3px 0 0 oklch(0.62 0.14 75),
+    inset 10px 0 8px -6px color-mix(in oklch, oklch(0.62 0.14 75) 40%, transparent);
+}
+.data tr.project-row--report-overdue td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--destructive),
+    inset 10px 0 8px -6px color-mix(in oklch, var(--destructive) 40%, transparent);
 }
 .project-row--no-pmo .name-cell .project-name { margin-right: 0; }
 .row-actions { display: flex; gap: 0.35rem; white-space: nowrap; }
@@ -921,6 +940,11 @@ input[type="checkbox"], input[type="radio"] {
 .status-text--closing { color: oklch(0.45 0.1 210); }
 .status-select--completed,
 .status-text--completed { color: var(--muted-foreground); }
+.status-text--report-none { color: oklch(0.62 0 0); }
+.status-text--report-current { color: oklch(0.62 0.13 205); }
+.status-text--report-today { color: oklch(0.62 0.22 145); }
+.status-text--report-late { color: oklch(0.62 0.14 75); }
+.status-text--report-overdue { color: var(--destructive); }
 .status-select option { color: var(--foreground); }
 .check-field { flex-direction: row; align-items: center; gap: 0.5rem; }
 .check-field input,
@@ -1249,11 +1273,35 @@ input[type="checkbox"], input[type="radio"] {
 .dark .report-tone--delay { color: oklch(0.82 0.12 75); }
 .dark .status-select--closing,
 .dark .status-text--closing { color: oklch(0.78 0.08 210); }
-.dark .data tr.project-row--no-pmo td {
-  background: color-mix(in oklch, oklch(0.72 0.12 80) 22%, var(--card));
-}
+.dark .status-text--report-none { color: oklch(0.72 0 0); }
+.dark .status-text--report-current { color: oklch(0.75 0.12 205); }
+.dark .status-text--report-today { color: oklch(0.78 0.22 145); }
+.dark .status-text--report-late { color: oklch(0.78 0.12 75); }
+.dark .status-text--report-overdue { color: var(--destructive); }
 .dark .data tr.project-row--no-pmo td:first-child {
-  box-shadow: inset 3px 0 0 oklch(0.78 0.12 80);
+  box-shadow:
+    inset 3px 0 0 oklch(0.72 0 0),
+    inset 10px 0 8px -6px color-mix(in oklch, oklch(0.72 0 0) 40%, transparent);
+}
+.dark .data tr.project-row--report-current td:first-child {
+  box-shadow:
+    inset 3px 0 0 oklch(0.75 0.12 205),
+    inset 10px 0 8px -6px color-mix(in oklch, oklch(0.75 0.12 205) 40%, transparent);
+}
+.dark .data tr.project-row--report-today td:first-child {
+  box-shadow:
+    inset 3px 0 0 oklch(0.78 0.22 145),
+    inset 10px 0 8px -6px color-mix(in oklch, oklch(0.78 0.22 145) 40%, transparent);
+}
+.dark .data tr.project-row--report-late td:first-child {
+  box-shadow:
+    inset 3px 0 0 oklch(0.78 0.12 75),
+    inset 10px 0 8px -6px color-mix(in oklch, oklch(0.78 0.12 75) 40%, transparent);
+}
+.dark .data tr.project-row--report-overdue td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--destructive),
+    inset 10px 0 8px -6px color-mix(in oklch, var(--destructive) 40%, transparent);
 }
 .dark .flag--no-pmo {
   color: oklch(0.84 0.12 85);
