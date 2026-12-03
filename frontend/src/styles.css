@@ -519,6 +519,11 @@ input[type="checkbox"], input[type="radio"] {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+.flag--no-pmo {
+  color: oklch(0.46 0.12 70);
+  border-color: color-mix(in oklch, oklch(0.62 0.14 70) 50%, var(--border));
+  background: color-mix(in oklch, oklch(0.78 0.14 85) 28%, var(--card));
+}
 .company-label { display: inline-flex; align-items: center; vertical-align: middle; gap: 0.4rem; margin-right: 0.75rem; }
 .company-label--icon { gap: 0; margin-right: 0.3rem; }
 .companies-cell { white-space: nowrap; }
@@ -620,6 +625,17 @@ input[type="checkbox"], input[type="radio"] {
 .people-table th { font-size: 0.65rem; }
 .data tr.data-row--resigned { color: var(--muted-foreground); }
 .data tr.data-row--resigned .btn--danger { color: var(--destructive); }
+.data tr.project-row--no-pmo td {
+  background: color-mix(in oklch, oklch(0.78 0.14 85) 18%, var(--card));
+}
+.data tr.project-row--no-pmo td:first-child {
+  box-shadow: inset 3px 0 0 oklch(0.62 0.14 70);
+}
+.data tbody tr.project-row--no-pmo:hover td,
+.dark .data tbody tr.project-row--no-pmo:hover td {
+  background: color-mix(in oklch, var(--muted) 55%, transparent);
+}
+.project-row--no-pmo .name-cell .project-name { margin-right: 0; }
 .row-actions { display: flex; gap: 0.35rem; white-space: nowrap; }
 .data th.people-col,
 .data td.people-col {
@@ -1233,6 +1249,17 @@ input[type="checkbox"], input[type="radio"] {
 .dark .report-tone--delay { color: oklch(0.82 0.12 75); }
 .dark .status-select--closing,
 .dark .status-text--closing { color: oklch(0.78 0.08 210); }
+.dark .data tr.project-row--no-pmo td {
+  background: color-mix(in oklch, oklch(0.72 0.12 80) 22%, var(--card));
+}
+.dark .data tr.project-row--no-pmo td:first-child {
+  box-shadow: inset 3px 0 0 oklch(0.78 0.12 80);
+}
+.dark .flag--no-pmo {
+  color: oklch(0.84 0.12 85);
+  border-color: color-mix(in oklch, oklch(0.75 0.14 85) 50%, var(--border));
+  background: color-mix(in oklch, oklch(0.72 0.12 80) 28%, var(--card));
+}
 .dark .report-flag--risk { color: oklch(0.84 0.12 85); }
 .dark .report-flag--decision { color: oklch(0.8 0.12 155); }
 .report-draft { display: flex; flex-direction: column; gap: 0.6rem; flex-basis: 100%; }

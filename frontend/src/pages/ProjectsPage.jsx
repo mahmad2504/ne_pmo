@@ -269,8 +269,9 @@ function LabelPicker({ labels, selectedNames, onToggle }) {
 }
 
 function ProjectRow({ row, canEdit, canArrange, labelFor, onOpen, onOpenUsers, onArchive, onDragStart, onDragEnd }) {
+  const noPmo = !row.reports_with_pmo;
   return (
-    <tr>
+    <tr className={noPmo ? 'project-row--no-pmo' : undefined}>
       {canArrange ? (
         <td className="drag-col">
           <DragHandle
@@ -281,7 +282,10 @@ function ProjectRow({ row, canEdit, canArrange, labelFor, onOpen, onOpenUsers, o
         </td>
       ) : null}
       <td>
-        <button type="button" className="link project-name" onClick={() => onOpen(row.id)}>{row.name}</button>
+        <span className="name-cell">
+          <button type="button" className="link project-name" onClick={() => onOpen(row.id)}>{row.name}</button>
+          {noPmo ? <span className="flag flag--no-pmo" title="Not reporting with PMO">No PMO</span> : null}
+        </span>
       </td>
       <td className="desc-cell" title={row.description || undefined}>
         {row.description ? <div className="desc-clamp">{row.description}</div> : <span className="muted">—</span>}
