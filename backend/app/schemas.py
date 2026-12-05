@@ -862,6 +862,7 @@ class StatusReportList(APIModel):
     items: list[StatusReportOut]
     total: int
     latest_report_at: UtcOpt = None
+    latest: StatusReportOut | None = None
 
 
 class RoleOut(APIModel):

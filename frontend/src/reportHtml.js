@@ -32,6 +32,239 @@ function serialize(node) {
   return { html, text };
 }
 
+const NUMBERED = /^\d{1,3}[.)](?:[\u00a0\s])+/;
+const LETTERED = /^(?:[A-Za-z]|[ivx]{1,4}|[IVX]{1,4})[.)](?:[\u00a0\s])+/;
+const BULLET_GLYPH = /^(?:[•·●○▪▫◦‣⁃]|[\uE000-\uF8FF])(?:[\u00a0\s])*/;
+const BULLET_ASCII = /^[-*–—](?:[\u00a0\s])+/;
+const MARKERS = [
+  { kind: 'ol', pattern: NUMBERED },
+  { kind: 'ul', pattern: BULLET_GLYPH },
+  { kind: 'ul', pattern: BULLET_ASCII },
+];
+
+function matchMarker(value, letters = false) {
+  const text = String(value || '');
+  const leading = text.match(/^(?:[\u00a0\s])+/)?.[0].length ?? 0;
+  const body = text.slice(leading);
+  const patterns = letters ? [{ kind: 'ol', pattern: LETTERED }, ...MARKERS] : MARKERS;
+  for (const marker of patterns) {
+    const found = body.match(marker.pattern);
+    if (found) return { kind: marker.kind, prefix: leading + found[0].length };
+  }
+  return null;
+}
+
+function unwrapWordConditionals(html) {
+  return String(html || '')
+    .replace(/<!--\[if[\s\S]*?\]-->/gi, '')
+    .replace(/<!\[if[\s\S]*?\]>/gi, '')
+    .replace(/<!--\[endif\]-->/gi, '')
+    .replace(/<!\[endif\]-->/gi, '');
+}
+
+function isMsoList(el) {
+  const hint = `${el.getAttribute('class') || ''} ${el.getAttribute('style') || ''}`;
+  return /MsoListParagraph/i.test(hint) || /mso-list\s*:/i.test(hint);
+}
+
+function isListBlock(el) {
+  const tag = el.tagName.toLowerCase();
+  if (!['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag)) return false;
+  if (el.querySelector('p, div, ul, ol, h1, h2, h3, h4, h5, h6')) return false;
+  return isMsoList(el) || matchMarker(el.textContent || '') != null;
+}
+
+function levelOf(el) {
+  const style = el.getAttribute('style') || '';
+  const match = style.match(/mso-list\s*:[^;"']*level\s*(\d+)/i);
+  return match ? Number(match[1]) : 1;
+}
+
+function stripIgnoreSpans(el) {
+  [...el.querySelectorAll('span')].forEach((span) => {
+    if (/mso-list\s*:\s*Ignore/i.test(span.getAttribute('style') || '')) span.remove();
+  });
+}
+
+function consumePrefix(node, count) {
+  if (count <= 0) return 0;
+  if (node.nodeType === Node.TEXT_NODE) {
+    const value = node.textContent || '';
+    const take = Math.min(count, value.length);
+    node.textContent = value.slice(take);
+    return count - take;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return count;
+  [...node.childNodes].forEach((child) => {
+    count = consumePrefix(child, count);
+  });
+  return count;
+}
+
+function pruneEmpty(el) {
+  [...el.childNodes].forEach((child) => {
+    if (child.nodeType === Node.ELEMENT_NODE) pruneEmpty(child);
+  });
+  [...el.childNodes].forEach((child) => {
+    if (child.nodeType === Node.TEXT_NODE && !(child.textContent || '').length) {
+      child.remove();
+      return;
+    }
+    if (child.nodeType !== Node.ELEMENT_NODE || child.tagName.toLowerCase() === 'br') return;
+    const text = (child.textContent || '').replace(/\u00a0/g, ' ').trim();
+    if (!text && !child.querySelector('br')) child.remove();
+  });
+}
+
+function describeItem(el) {
+  const letters = isMsoList(el);
+  const kind = matchMarker(el.textContent || '', letters)?.kind || 'ul';
+  const clone = el.cloneNode(true);
+  stripIgnoreSpans(clone);
+  const matched = matchMarker(clone.textContent || '', letters);
+  if (matched) consumePrefix(clone, matched.prefix);
+  pruneEmpty(clone);
+  const serialized = serialize(clone);
+  return { kind, level: levelOf(el), html: serialized.html, text: serialized.text };
+}
+
+function takeItems(items, level, start, kind) {
+  const list = document.createElement(kind);
+  let index = start;
+  while (index < items.length) {
+    const item = items[index];
+    if (item.level < level) break;
+    if (item.level > level) {
+      const [nested, next] = takeItems(items, item.level, index, item.kind);
+      const last = list.lastElementChild;
+      if (last) last.appendChild(nested);
+      else {
+        const holder = document.createElement('li');
+        holder.appendChild(nested);
+        list.appendChild(holder);
+      }
+      index = next;
+      continue;
+    }
+    if (item.kind !== kind) break;
+    const li = document.createElement('li');
+    li.innerHTML = item.html;
+    list.appendChild(li);
+    index += 1;
+  }
+  return [list, index];
+}
+
+function buildRun(elements) {
+  const items = elements
+    .map((el) => describeItem(el))
+    .filter((item) => item.text.replace(/\u00a0/g, ' ').trim());
+  if (!items.length) return document.createDocumentFragment();
+  const min = Math.min(...items.map((item) => item.level));
+  items.forEach((item) => {
+    item.level -= min - 1;
+  });
+  const fragment = document.createDocumentFragment();
+  let index = 0;
+  while (index < items.length) {
+    const [list, next] = takeItems(items, items[index].level, index, items[index].kind);
+    if (list.children.length) fragment.appendChild(list);
+    if (next <= index) break;
+    index = next;
+  }
+  return fragment;
+}
+
+function isBlankText(node) {
+  return node.nodeType === Node.TEXT_NODE && !(node.textContent || '').replace(/\u00a0/g, ' ').trim();
+}
+
+function convertLists(root) {
+  const children = [...root.childNodes];
+  const fragment = document.createDocumentFragment();
+  let index = 0;
+  while (index < children.length) {
+    const child = children[index];
+    if (isBlankText(child)) {
+      fragment.appendChild(child);
+      index += 1;
+      continue;
+    }
+    if (child.nodeType === Node.ELEMENT_NODE && isListBlock(child)) {
+      const run = [];
+      while (index < children.length) {
+        const current = children[index];
+        if (isBlankText(current)) {
+          index += 1;
+          continue;
+        }
+        if (current.nodeType === Node.ELEMENT_NODE && isListBlock(current)) {
+          run.push(current);
+          index += 1;
+          continue;
+        }
+        break;
+      }
+      fragment.appendChild(buildRun(run));
+      continue;
+    }
+    if (child.nodeType === Node.ELEMENT_NODE) {
+      const tag = child.tagName.toLowerCase();
+      if (tag !== 'ul' && tag !== 'ol') convertLists(child);
+    }
+    fragment.appendChild(child);
+    index += 1;
+  }
+  root.replaceChildren(...fragment.childNodes);
+}
+
+function linesToHtml(plain) {
+  const lines = String(plain || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  const parts = [];
+  let current = null;
+  function flush() {
+    if (!current) return;
+    const items = current.items.map((item) => `<li>${escapeText(item)}</li>`).join('');
+    parts.push(`<${current.kind}>${items}</${current.kind}>`);
+    current = null;
+  }
+  lines.forEach((line) => {
+    const matched = matchMarker(line);
+    if (matched) {
+      if (!current || current.kind !== matched.kind) {
+        flush();
+        current = { kind: matched.kind, items: [] };
+      }
+      current.items.push(line.slice(matched.prefix).trim());
+      return;
+    }
+    flush();
+    if (line.trim()) parts.push(`<p>${escapeText(line)}</p>`);
+    else if (parts.length) parts.push('<br>');
+  });
+  flush();
+  return parts.join('');
+}
+
+function plainLooksLikeList(plain) {
+  return String(plain || '').split(/\r?\n/).some((line) => matchMarker(line));
+}
+
+export function pasteReportHtml(html, plain) {
+  const source = unwrapWordConditionals(html);
+  const text = String(plain || '');
+  if (/<[a-z!/]/i.test(source)) {
+    const doc = new DOMParser().parseFromString(source, 'text/html');
+    convertLists(doc.body);
+    if (doc.body.querySelector('ul, ol')) return sanitizeReportHtml(doc.body.innerHTML);
+    if (plainLooksLikeList(text)) return sanitizeReportHtml(linesToHtml(text));
+    return sanitizeReportHtml(doc.body.innerHTML);
+  }
+  if (!text) return '';
+  if (plainLooksLikeList(text)) return sanitizeReportHtml(linesToHtml(text));
+  return sanitizeReportHtml(text);
+}
+
 export function sanitizeReportHtml(value) {
   const source = String(value ?? '');
   if (!source.trim()) return '';

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const config = JSON.parse(readFileSync(join(here, '../demo.config.json'), 'utf8'));
 const realm = config.realm;
+const SESSION_SECONDS = 7 * 24 * 60 * 60;
 const envFile = readEnvFile(join(here, '../../.env'));
 const adminUser = process.env.KEYCLOAK_ADMIN || envFile.KC_BOOTSTRAP_ADMIN_USERNAME || 'admin';
 const adminPassword = process.env.KEYCLOAK_ADMIN_PASSWORD || envFile.KC_BOOTSTRAP_ADMIN_PASSWORD || 'admin';
@@ -202,6 +203,14 @@ async function main() {
   if (!token) throw lastError;
 
   const existingRealm = await admin(token, 'GET', `/admin/realms/${realm}`, undefined, [404]);
+  const sessionTimeouts = {
+    ssoSessionIdleTimeout: SESSION_SECONDS,
+    ssoSessionMaxLifespan: SESSION_SECONDS,
+    ssoSessionIdleTimeoutRememberMe: SESSION_SECONDS,
+    ssoSessionMaxLifespanRememberMe: SESSION_SECONDS,
+    clientSessionIdleTimeout: SESSION_SECONDS,
+    clientSessionMaxLifespan: SESSION_SECONDS,
+  };
   if (existingRealm.status === 404) {
     await admin(token, 'POST', '/admin/realms', {
       realm,
@@ -211,6 +220,12 @@ async function main() {
       sslRequired: 'none',
       bruteForceProtected: false,
       attributes: { frontendUrl: config.keycloakUrl },
+      ...sessionTimeouts,
+    });
+  } else {
+    await admin(token, 'PUT', `/admin/realms/${realm}`, {
+      ...existingRealm.json,
+      ...sessionTimeouts,
     });
   }
 
@@ -232,6 +247,8 @@ async function main() {
     attributes: {
       'pkce.code.challenge.method': 'S256',
       'post.logout.redirect.uris': '+',
+      'client.session.idle.timeout': String(SESSION_SECONDS),
+      'client.session.max.lifespan': String(SESSION_SECONDS),
     },
   });
 

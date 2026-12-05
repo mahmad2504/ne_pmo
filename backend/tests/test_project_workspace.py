@@ -164,7 +164,7 @@ def test_status_reports(client):
     project = create_project(client, name="Nimbus")
     empty = client.get(f"/api/projects/{project['id']}/status-reports")
     assert empty.status_code == 200
-    assert empty.json() == {"items": [], "total": 0, "latest_report_at": None}
+    assert empty.json() == {"items": [], "total": 0, "latest_report_at": None, "latest": None}
 
     created = client.post(
         f"/api/projects/{project['id']}/status-reports",
@@ -182,6 +182,7 @@ def test_status_reports(client):
     listed = client.get(f"/api/projects/{project['id']}/status-reports", params={"limit": 1})
     assert listed.json()["total"] == 1
     assert listed.json()["items"][0]["id"] == report["id"]
+    assert listed.json()["latest"]["id"] == report["id"]
 
     detail = client.get(f"/api/projects/{project['id']}").json()
     assert detail["status_report_count"] == 1
@@ -197,6 +198,16 @@ def test_status_reports(client):
 
     assert client.delete(f"/api/projects/{project['id']}/status-reports/{report['id']}").status_code == 204
     assert client.get(f"/api/projects/{project['id']}").json()["status_report_count"] == 0
+
+
+def test_status_report_keeps_bullet_lists(client):
+    project = create_project(client, name="Nimbus")
+    body = "<ul><li>One</li><li>Two</li></ul>"
+    created = client.post(f"/api/projects/{project['id']}/status-reports", json={"body": body})
+    assert created.status_code == 201, created.text
+    assert created.json()["body"] == body
+    listed = client.get(f"/api/projects/{project['id']}/status-reports")
+    assert listed.json()["items"][0]["body"] == body
 
 
 def test_labels_are_a_catalog(client):

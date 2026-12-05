@@ -61,65 +61,143 @@ function reportDraftDirty(draft, body, baseline) {
   return sanitizeReportHtml(body) !== sanitizeReportHtml(baseline.body);
 }
 
-function ReportComposer({ draft, busy, error, onChange, onBodyChange, onCancel, onSave }) {
-  const title = draft.id == null ? 'New report' : 'Edit report';
+function ReportComposer({
+  draft,
+  busy,
+  error,
+  readOnly = false,
+  confirmingDelete = false,
+  onChange,
+  onBodyChange,
+  onCancel,
+  onSave,
+  onDelete,
+  onConfirmDelete,
+  onCancelDelete,
+}) {
+  const titleId = useId();
+  const title = draft.id == null ? 'New report' : readOnly ? 'Report' : 'Edit report';
+  const locked = busy || readOnly;
+
+  useEffect(() => {
+    function onKeyDown(event) {
+      if (event.key !== 'Escape' || busy) return;
+      event.preventDefault();
+      onCancel();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [busy, onCancel]);
+
+  function handleBackdrop(event) {
+    if (busy || event.target !== event.currentTarget) return;
+    onCancel();
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    if (!readOnly) onSave();
+  }
 
   return (
-    <div className="report-draft">
-      <p className="report-draft__title">{title}</p>
-      <div className="report-draft__fields">
-        <label>
-          Date
-          <input
-            type="date"
-            value={draft.date}
-            disabled={busy}
-            onKeyDown={stopEnter}
-            onChange={(event) => onChange({ ...draft, date: event.target.value })}
+    <div className="modal-backdrop" onMouseDown={handleBackdrop}>
+      <form
+        className="modal modal--report"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onSubmit={handleSubmit}
+      >
+        <div className="modal__header">
+          <h2 id={titleId}>{title}</h2>
+          <button type="button" className="icon-btn" onClick={onCancel} disabled={busy} aria-label="Close">
+            ×
+          </button>
+        </div>
+        <div className="modal__form">
+          <div className="report-draft__fields">
+            <label>
+              Date
+              <input
+                type="date"
+                value={draft.date}
+                disabled={locked}
+                onKeyDown={stopEnter}
+                onChange={(event) => onChange({ ...draft, date: event.target.value })}
+              />
+            </label>
+            <label>
+              Flag
+              <select
+                value={draft.flag}
+                disabled={locked}
+                onKeyDown={stopEnter}
+                onChange={(event) => onChange({ ...draft, flag: event.target.value })}
+              >
+                {FLAGS.map((item) => (
+                  <option key={item.value || 'none'} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <RichTextEditor
+            key={draft.key}
+            initialValue={draft.body || ''}
+            disabled={locked}
+            onChange={onBodyChange}
           />
-        </label>
-        <label>
-          Flag
-          <select
-            value={draft.flag}
-            disabled={busy}
-            onKeyDown={stopEnter}
-            onChange={(event) => onChange({ ...draft, flag: event.target.value })}
-          >
-            {FLAGS.map((item) => (
-              <option key={item.value || 'none'} value={item.value}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <RichTextEditor
-        key={draft.key}
-        initialValue={draft.body || ''}
-        disabled={busy}
-        onChange={onBodyChange}
-      />
-      {error ? (
-        <p className="modal__error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      <div className="report-draft__actions">
-        <button type="button" className="btn btn--ghost btn--sm" onClick={onCancel} disabled={busy}>
-          Cancel
-        </button>
-        <button type="button" className="btn btn--primary btn--sm" onClick={onSave} disabled={busy}>
-          {busy ? 'Saving…' : 'Save report'}
-        </button>
-      </div>
+          {error ? (
+            <p className="modal__error" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
+        <div className={`modal__footer${onDelete ? ' modal__footer--split' : ''}`}>
+          {onDelete ? (
+            <div className="modal__footer-actions">
+              {confirmingDelete ? (
+                <>
+                  <button type="button" className="btn btn--ghost" onClick={onCancelDelete} disabled={busy}>
+                    Cancel
+                  </button>
+                  <button type="button" className="btn btn--danger" onClick={onConfirmDelete} disabled={busy}>
+                    Confirm
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="btn btn--danger" onClick={onDelete} disabled={busy}>
+                  Delete
+                </button>
+              )}
+            </div>
+          ) : null}
+          <div className="modal__footer-actions">
+            {readOnly ? (
+              <button type="button" className="btn btn--ghost" onClick={onCancel} disabled={busy}>
+                Close
+              </button>
+            ) : (
+              <>
+                <button type="button" className="btn btn--ghost" onClick={onCancel} disabled={busy}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn--primary" disabled={busy}>
+                  {busy ? 'Saving…' : 'Save report'}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </form>
     </div>
   );
 }
 
 export default function ProjectReports({
   reports = [],
-  latestReportAt = null,
+  latestReport = null,
   total = 0,
   page = 1,
   pageSize = 5,
@@ -136,7 +214,8 @@ export default function ProjectReports({
   const [baseline, setBaseline] = useState(null);
   const [body, setBody] = useState('');
   const [localError, setLocalError] = useState('');
-  const [confirmId, setConfirmId] = useState(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const canEdit = Boolean(onSave);
   const reportDirty = reportDraftDirty(draft, body, baseline);
 
   useEffect(() => {
@@ -151,6 +230,7 @@ export default function ProjectReports({
     setBaseline(null);
     setBody('');
     setLocalError('');
+    setConfirmingDelete(false);
   }
 
   function replaceDraft() {
@@ -165,8 +245,8 @@ export default function ProjectReports({
     if (draft?.id == null && draft != null) return;
     if (!replaceDraft()) return;
     const next = { date: localToday(), flag: '', body: '' };
+    setConfirmingDelete(false);
     setOpen(true);
-    setConfirmId(null);
     setLocalError('');
     setBody('');
     setBaseline(next);
@@ -181,8 +261,7 @@ export default function ProjectReports({
       flag: report.flag || '',
       body: report.body || '',
     };
-    setOpen(true);
-    setConfirmId(null);
+    setConfirmingDelete(false);
     setLocalError('');
     setBody(next.body);
     setBaseline(next);
@@ -196,7 +275,7 @@ export default function ProjectReports({
   }
 
   async function saveReport() {
-    if (!draft || busy) return;
+    if (!draft || busy || !onSave) return;
     if (!draft.date) {
       setLocalError('Choose a date.');
       return;
@@ -227,26 +306,14 @@ export default function ProjectReports({
     setLocalError('');
     try {
       await onDelete(reportId);
-      setConfirmId(null);
+      setConfirmingDelete(false);
       if (draft?.id === reportId) closeDraft();
     } catch {
       // The parent surfaces the request error.
     }
   }
 
-  const editingVisible = reports.some((report) => report.id === draft?.id);
-  const composer = draft ? (
-    <ReportComposer
-      draft={draft}
-      busy={busy}
-      error={localError || error}
-      onChange={setDraft}
-      onBodyChange={setBody}
-      onCancel={closeDraft}
-      onSave={saveReport}
-    />
-  ) : null;
-  const lastReportOn = formatLastReportOn(latestReportAt);
+  const lastReportOn = formatLastReportOn(latestReport?.created_at);
   const count = Number.isFinite(total) ? total : reports.length;
   const pageCount = Math.max(1, Math.ceil(count / pageSize));
   const safePage = Math.min(Math.max(page, 1), pageCount);
@@ -258,21 +325,37 @@ export default function ProjectReports({
     <>
     <div className="subprojects project-fold">
       <div className="subprojects__header">
-        <button
-          type="button"
-          className="subprojects__toggle"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((current) => !current)}
-          disabled={busy}
-        >
-          <span className={`subprojects__chevron${open ? ' subprojects__chevron--open' : ''}`} aria-hidden="true" />
-          <span className="subprojects__label">Reports</span>
-          <span className="subprojects__count">{count}</span>
-          {lastReportOn ? (
-            <span className="subprojects__submitted">Last report on {lastReportOn}</span>
+        <div className="subprojects__heading">
+          <button
+            type="button"
+            className="subprojects__toggle"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen((current) => !current)}
+            disabled={busy}
+          >
+            <span className={`subprojects__chevron${open ? ' subprojects__chevron--open' : ''}`} aria-hidden="true" />
+            <span className="subprojects__label">Reports</span>
+            <span className="subprojects__count">{count}</span>
+          </button>
+          {!open && latestReport && lastReportOn ? (
+            <button
+              type="button"
+              className={`report-label report-label--${latestReport.flag || 'none'}${draft?.id === latestReport.id ? ' report-label--current' : ''}`}
+              aria-label={
+                FLAG_LABELS[latestReport.flag]
+                  ? `${canEdit ? 'Edit' : 'View'} report from ${lastReportOn}, ${FLAG_LABELS[latestReport.flag]}`
+                  : `${canEdit ? 'Edit' : 'View'} report from ${lastReportOn}`
+              }
+              aria-pressed={draft?.id === latestReport.id}
+              title={FLAG_LABELS[latestReport.flag] || 'No flag'}
+              disabled={busy}
+              onClick={() => startEdit(latestReport)}
+            >
+              Last report on {lastReportOn}
+            </button>
           ) : null}
-        </button>
+        </div>
         {onSave ? (
           <button type="button" className="btn btn--secondary btn--sm" onClick={startAdd} disabled={busy}>
             Add report
@@ -285,68 +368,31 @@ export default function ProjectReports({
             {error}
           </p>
         ) : null}
-        {draft && !editingVisible ? composer : null}
         {count === 0 ? (
           <p className="subprojects__empty">No reports yet.</p>
         ) : (
-          <ul className="subprojects__list subprojects__list--open">
+          <ul className="report-labels">
             {reports.map((report) => {
+              const dateLabel = formatReportDate(report.created_at);
               const flagLabel = FLAG_LABELS[report.flag];
               const editingThis = draft?.id === report.id;
+              const action = canEdit ? 'Edit' : 'View';
+              const name = flagLabel
+                ? `${action} report from ${dateLabel}, ${flagLabel}`
+                : `${action} report from ${dateLabel}`;
               return (
-                <li key={report.id} className={`subproject report-row${editingThis ? ' report-row--editing' : ''}`}>
-                  <div className="subproject__identity">
-                    <div className="report-row__meta">
-                      <span className="report-row__date">{formatReportDate(report.created_at)}</span>
-                      {flagLabel ? (
-                        <span className={`report-flag report-flag--${report.flag}`}>{flagLabel}</span>
-                      ) : null}
-                    </div>
-                    <div className="report-row__body" dangerouslySetInnerHTML={{ __html: sanitizeReportHtml(report.body) }} />
-                  </div>
-                  {onSave ? (
-                  <div className="subproject__aside">
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--sm"
-                      disabled={busy || editingThis}
-                      aria-pressed={editingThis}
-                      onClick={() => startEdit(report)}
-                    >
-                      {editingThis ? 'Editing' : 'Edit'}
-                    </button>
-                    {confirmId === report.id ? (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn--ghost btn--sm"
-                          disabled={busy}
-                          onClick={() => setConfirmId(null)}
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--ghost btn--sm"
-                          disabled={busy}
-                          onClick={() => removeReport(report.id)}
-                        >
-                          Confirm
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm"
-                        disabled={busy}
-                        onClick={() => setConfirmId(report.id)}
-                      >
-                        Delete
-                      </button>
-                    )}
-                  </div>
-                  ) : null}
-                  {editingThis ? composer : null}
+                <li key={report.id}>
+                  <button
+                    type="button"
+                    className={`report-label report-label--${report.flag || 'none'}${editingThis ? ' report-label--current' : ''}`}
+                    aria-label={name}
+                    aria-pressed={editingThis}
+                    title={flagLabel || 'No flag'}
+                    disabled={busy}
+                    onClick={() => startEdit(report)}
+                  >
+                    {dateLabel}
+                  </button>
                 </li>
               );
             })}
@@ -378,6 +424,22 @@ export default function ProjectReports({
         ) : null}
       </div>
     </div>
+    {draft ? (
+      <ReportComposer
+        draft={draft}
+        busy={busy}
+        readOnly={!canEdit}
+        confirmingDelete={confirmingDelete}
+        error={localError || error}
+        onChange={setDraft}
+        onBodyChange={setBody}
+        onCancel={closeDraft}
+        onSave={saveReport}
+        onDelete={canEdit && draft.id != null && onDelete ? () => setConfirmingDelete(true) : undefined}
+        onConfirmDelete={() => removeReport(draft.id)}
+        onCancelDelete={() => setConfirmingDelete(false)}
+      />
+    ) : null}
     </>
   );
 }

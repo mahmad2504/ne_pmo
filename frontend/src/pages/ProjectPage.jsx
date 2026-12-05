@@ -140,7 +140,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
   const [contributionBusy, setContributionBusy] = useState(false);
   const [contributionError, setContributionError] = useState('');
   const [reports, setReports] = useState([]);
-  const [latestReportAt, setLatestReportAt] = useState(null);
+  const [latestReport, setLatestReport] = useState(null);
   const [reportTotal, setReportTotal] = useState(0);
   const [reportPage, setReportPage] = useState(1);
   const [reportBusy, setReportBusy] = useState(false);
@@ -193,7 +193,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
         offset: (page - 1) * REPORT_PAGE_SIZE,
       });
       setReports(result.items ?? []);
-      setLatestReportAt(result.latest_report_at ?? null);
+      setLatestReport(result.latest ?? null);
       setReportTotal(result.total ?? 0);
       setReportPage(page);
       const detail = await getProject(projectId);
@@ -231,7 +231,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
         setGroups(groupRows);
         setLabels(tagRows);
         setReports(reportPageResult.items ?? []);
-        setLatestReportAt(reportPageResult.latest_report_at ?? null);
+        setLatestReport(reportPageResult.latest ?? null);
         setReportTotal(reportPageResult.total ?? 0);
         setReportPage(1);
       })
@@ -862,6 +862,22 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
         </table>
       </FoldSection>
 
+      <ProjectReports
+        reports={reports}
+        latestReport={latestReport}
+        total={reportTotal}
+        page={reportPage}
+        pageSize={REPORT_PAGE_SIZE}
+        busy={reportBusy}
+        error={reportError}
+        onSave={canEdit ? onSaveReport : undefined}
+        onDelete={canEdit ? onDeleteReport : undefined}
+        onPageChange={(page) => refreshReports(page)}
+        onDirtyChange={(dirty) => {
+          reportDirtyRef.current = Boolean(dirty);
+        }}
+      />
+
       <FoldSection
         title="Past contributions"
         count={project.contributions.length}
@@ -896,22 +912,6 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
           ))}
         </ul>
       </FoldSection>
-
-      <ProjectReports
-        reports={reports}
-        latestReportAt={latestReportAt}
-        total={reportTotal}
-        page={reportPage}
-        pageSize={REPORT_PAGE_SIZE}
-        busy={reportBusy}
-        error={reportError}
-        onSave={canEdit ? onSaveReport : undefined}
-        onDelete={canEdit ? onDeleteReport : undefined}
-        onPageChange={(page) => refreshReports(page)}
-        onDirtyChange={(dirty) => {
-          reportDirtyRef.current = Boolean(dirty);
-        }}
-      />
 
       {editingPerson && catalogs ? (
         <ResourceFormDialog

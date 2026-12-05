@@ -714,6 +714,7 @@ def list_status_reports(db: Session, project_id: int, limit: int | None, offset:
         "items": [_report_dict(report) for report in page],
         "total": len(rows),
         "latest_report_at": rows[0].created_at if rows else None,
+        "latest": _report_dict(rows[0]) if rows else None,
     }
 
 
