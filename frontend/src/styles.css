@@ -451,7 +451,14 @@ input[type="checkbox"], input[type="radio"] {
   width: 1%;
   white-space: nowrap;
 }
-.views-cell { max-width: 16rem; }
+.data.projects-table .desc-cell { width: 55%; max-width: none; }
+.data.projects-table .desc-cell .desc-clamp { min-width: 100%; max-width: none; }
+.data.projects-table th.views-cell,
+.data.projects-table td.views-cell {
+  width: 16rem;
+  min-width: 16rem;
+  max-width: 16rem;
+}
 .form-actions { display: flex; gap: 0.5rem; align-items: center; }
 .check-group {
   grid-column: 1 / -1;
@@ -929,6 +936,18 @@ input[type="checkbox"], input[type="radio"] {
   color: var(--primary);
   font-size: 0.75rem;
   font-weight: 500;
+}
+.label-chip--link {
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: inherit;
+  cursor: pointer;
+}
+.label-chip--link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.label-chip--link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 35%, transparent);
 }
 .label-chip__remove {
   margin-left: 0.2rem;

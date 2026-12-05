@@ -248,7 +248,7 @@ function LabelPicker({ labels, selectedNames, onToggle }) {
   );
 }
 
-function ProjectRow({ row, canEdit, canArrange, labelFor, onOpen, onOpenUsers, onArchive, onDragStart, onDragEnd }) {
+function ProjectRow({ row, canEdit, canArrange, labelFor, onOpen, onOpenUsers, onArchive, onSelectGroup, onDragStart, onDragEnd }) {
   const noPmo = !row.reports_with_pmo;
   const reportStatus = noPmo ? '' : pmoReportStatus(row);
   const rowClass = noPmo ? 'project-row--no-pmo' : (reportStatus ? `project-row--report-${reportStatus}` : undefined);
@@ -276,7 +276,15 @@ function ProjectRow({ row, canEdit, canArrange, labelFor, onOpen, onOpenUsers, o
         {row.groups?.length > 0 ? (
           <ul className="label-list">
             {row.groups.map((group) => (
-              <li key={group.id} className="label-chip label-chip--static">{group.name}</li>
+              <li key={group.id}>
+                <button
+                  type="button"
+                  className="label-chip label-chip--link"
+                  onClick={() => onSelectGroup(String(group.id))}
+                >
+                  {group.name}
+                </button>
+              </li>
             ))}
           </ul>
         ) : <span className="muted">—</span>}
@@ -765,6 +773,7 @@ export default function ProjectsPage({ canEdit, group, groups, resourceId, onSel
         onOpen={onOpenProject}
         onOpenUsers={openUsers}
         onArchive={onArchive}
+        onSelectGroup={onSelectGroup}
         onDragStart={onDragStartProject}
         onDragEnd={onDragEndProject}
       />
@@ -972,13 +981,13 @@ export default function ProjectsPage({ canEdit, group, groups, resourceId, onSel
       {loading ? <p className="muted">Loading…</p> : showEmpty ? (
         <p className="empty">{emptyLabel}</p>
       ) : (
-        <table className="data">
+        <table className="data projects-table">
           <thead>
             <tr>
               {canArrange ? <th className="drag-col"><span className="sr-only">Move</span></th> : null}
               <th className="name-col">Name</th>
               <th className="desc-cell">Description</th>
-              <th>Views</th>
+              <th className="views-cell">Views</th>
               <th className="people-col">People</th>
               <th className="status-col">Status</th>
               {canEdit ? <th className="archive-col"><span className="sr-only">Archive</span></th> : null}
