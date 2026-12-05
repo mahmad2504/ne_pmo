@@ -127,11 +127,16 @@
     margin: 0;
     min-height: 100vh;
   }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
 }
 
 * { box-sizing: border-box; }
-
-button, input, select, textarea { font: inherit; color: inherit; }
 
 h1 {
   margin: 0;
@@ -418,6 +423,7 @@ input[type="checkbox"], input[type="radio"] {
 .desc-cell {
   width: 20rem;
   max-width: 20rem;
+  overflow: hidden;
   font-size: 0.85rem;
 }
 .desc-clamp {
@@ -431,12 +437,19 @@ input[type="checkbox"], input[type="radio"] {
 }
 .desc-cell .desc-clamp {
   display: block;
+  width: 0;
+  min-width: min(100%, 20rem);
   max-width: 20rem;
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   line-clamp: unset;
   -webkit-line-clamp: unset;
   -webkit-box-orient: unset;
+}
+.name-col {
+  width: 1%;
+  white-space: nowrap;
 }
 .views-cell { max-width: 16rem; }
 .form-actions { display: flex; gap: 0.5rem; align-items: center; }
@@ -816,7 +829,7 @@ input[type="checkbox"], input[type="radio"] {
   cursor: pointer;
 }
 .link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.project-name { font-size: 0.85rem; line-height: 1.3; }
+.project-name { font-size: 0.85rem; line-height: 1.3; text-align: left; white-space: nowrap; }
 .link--back { display: block; margin-bottom: 0.35rem; font-size: 0.84rem; }
 
 .banner {

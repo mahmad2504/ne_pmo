@@ -284,7 +284,7 @@ function ProjectRow({ row, canEdit, canArrange, labelFor, onOpen, onOpenUsers, o
           />
         </td>
       ) : null}
-      <td>
+      <td className="name-col">
         <span className="name-cell">
           <button type="button" className="link project-name" onClick={() => onOpen(row.id)}>{row.name}</button>
           {noPmo ? <span className="flag flag--no-pmo" title="Not reporting with PMO">No PMO</span> : null}
@@ -1006,8 +1006,8 @@ export default function ProjectsPage({ canEdit, group, groups, resourceId, onSel
           <thead>
             <tr>
               {canArrange ? <th className="drag-col"><span className="sr-only">Move</span></th> : null}
-              <th>Name</th>
-              <th>Description</th>
+              <th className="name-col">Name</th>
+              <th className="desc-cell">Description</th>
               <th>Views</th>
               <th>Labels</th>
               <th className="people-col">People</th>
