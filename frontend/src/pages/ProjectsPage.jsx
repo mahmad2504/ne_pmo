@@ -1013,7 +1013,7 @@ export default function ProjectsPage({ canEdit, group, groups, resourceId, onSel
                 ))}
                 {showLoose ? (
                   <SectionGroup
-                    title="No section"
+                    title="Not in a section"
                     rows={looseRows}
                     columnCount={columnCount}
                     dropOver={dropKey === 'none'}
