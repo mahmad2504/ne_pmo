@@ -18,6 +18,7 @@ import {
   setProjectSection,
   updateProjectSection,
 } from '../api.js';
+import ChoiceCombobox from '../components/ViewCombobox.jsx';
 import ProjectUsersDialog, { UsersButton } from './ProjectUsersDialog.jsx';
 import { pmoReportStatus } from './reportTone.js';
 
@@ -176,23 +177,7 @@ function ViewPicker({ groups, selectedIds, onToggle }) {
       {groups.length === 0 ? <p className="muted">No views yet. Create one from the projects list.</p> : (
         <>
           {available.length > 0 ? (
-            <div className="label-picker">
-              <select
-                aria-label="Views"
-                value=""
-                onChange={(event) => {
-                  const item = available.find((group) => String(group.id) === event.target.value);
-                  if (item) onToggle(item.id);
-                }}
-              >
-                <option value="">Choose a view</option>
-                {available.map((item) => (
-                  <option key={item.id} value={item.id} title={item.description || undefined}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <ChoiceCombobox items={available} onPick={onToggle} />
           ) : <p className="project-details__note">Every view already includes this project.</p>}
           {chosen.length > 0 ? (
             <ul className="label-list">
@@ -228,23 +213,17 @@ function LabelPicker({ labels, selectedNames, onToggle }) {
       {labels.length === 0 ? <p className="muted">No labels yet. Add them on the Labels page.</p> : (
         <>
           {available.length > 0 ? (
-            <div className="label-picker">
-              <select
-                aria-label="Labels"
-                value=""
-                onChange={(event) => {
-                  const item = available.find((label) => String(label.id) === event.target.value);
-                  if (item) onToggle(item.name);
-                }}
-              >
-                <option value="">Choose a label</option>
-                {available.map((item) => (
-                  <option key={item.id} value={item.id} title={item.title}>
-                    {item.name} — {item.title}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <ChoiceCombobox
+              items={available}
+              label="Labels"
+              placeholder="Choose a label"
+              emptyText="No labels match"
+              detail="title"
+              onPick={(id) => {
+                const item = available.find((label) => String(label.id) === String(id));
+                if (item) onToggle(item.name);
+              }}
+            />
           ) : <p className="project-details__note">Every label is already on this project.</p>}
           {chosen.length > 0 ? (
             <ul className="label-list">

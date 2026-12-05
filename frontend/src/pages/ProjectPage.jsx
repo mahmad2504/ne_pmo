@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import CompanyLabel from '../components/CompanyLabel.jsx';
+import ChoiceCombobox from '../components/ViewCombobox.jsx';
 import {
   archiveProject,
   assignResource,
@@ -700,20 +701,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
               <>
                 {canEdit ? (
                   availableGroups.length > 0 ? (
-                    <div className="label-picker">
-                      <select
-                        aria-label="Views"
-                        value=""
-                        onChange={(event) => addPickedView(event.target.value)}
-                      >
-                        <option value="">Choose a view</option>
-                        {availableGroups.map((item) => (
-                          <option key={item.id} value={item.id} title={item.description || undefined}>
-                            {item.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <ChoiceCombobox items={availableGroups} onPick={addPickedView} />
                   ) : <p className="project-details__note">Every view already includes this project.</p>
                 ) : project.groups.length === 0 ? <p className="muted">Not in a view</p> : null}
                 {project.groups.length > 0 ? (
@@ -744,20 +732,14 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
               <>
                 {canEdit ? (
                   availableLabels.length > 0 ? (
-                    <div className="label-picker">
-                      <select
-                        aria-label="Labels"
-                        value=""
-                        onChange={(event) => addPickedLabel(event.target.value)}
-                      >
-                        <option value="">Choose a label</option>
-                        {availableLabels.map((item) => (
-                          <option key={item.id} value={item.id} title={item.title}>
-                            {item.name} — {item.title}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <ChoiceCombobox
+                      items={availableLabels}
+                      label="Labels"
+                      placeholder="Choose a label"
+                      emptyText="No labels match"
+                      detail="title"
+                      onPick={addPickedLabel}
+                    />
                   ) : <p className="project-details__note">Every label is already on this project.</p>
                 ) : project.tags.length === 0 ? <p className="muted">No labels</p> : null}
                 {project.tags.length > 0 ? (
