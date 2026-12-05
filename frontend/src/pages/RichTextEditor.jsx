@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { pasteReportHtml, sanitizeReportHtml } from '../reportHtml.js';
+import { REPORT_FONT_COLORS, pasteReportHtml, sanitizeReportHtml } from '../reportHtml.js';
 
 function inside(root, node) {
   return Boolean(node) && (node === root || root.contains(node));
@@ -264,6 +264,33 @@ export default function RichTextEditor({ initialValue, onChange, disabled }) {
     emit();
   }
 
+  function runColor(color) {
+    const node = ref.current;
+    if (!node || disabled) return;
+    node.focus();
+    const selection = window.getSelection();
+    const range = selection && selection.rangeCount ? selection.getRangeAt(0) : null;
+    const inEditor = range && inside(node, range.startContainer) && inside(node, range.endContainer);
+    if (inEditor && range.collapsed) {
+      const span = document.createElement('span');
+      span.style.color = color;
+      const marker = document.createTextNode('\u200b');
+      span.appendChild(marker);
+      range.insertNode(span);
+      const caret = document.createRange();
+      caret.setStart(marker, marker.textContent.length);
+      caret.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(caret);
+      emit();
+      return;
+    }
+    document.execCommand('styleWithCSS', false, true);
+    document.execCommand('foreColor', false, color);
+    document.execCommand('styleWithCSS', false, false);
+    emit();
+  }
+
   return (
     <div className="rich-text">
       <div className="rich-text__toolbar" role="toolbar" aria-label="Formatting">
@@ -279,6 +306,21 @@ export default function RichTextEditor({ initialValue, onChange, disabled }) {
         <button type="button" aria-label="Numbered list" disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => run('insertOrderedList')}>
           1.
         </button>
+        <div className="rich-text__colors" role="group" aria-label="Font color">
+          {REPORT_FONT_COLORS.map((color) => (
+            <button
+              key={color.value}
+              type="button"
+              className="rich-text__swatch"
+              aria-label={`Font color ${color.name.toLowerCase()}`}
+              title={color.name}
+              disabled={disabled}
+              style={{ backgroundColor: color.value }}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => runColor(color.value)}
+            />
+          ))}
+        </div>
       </div>
       <div
         ref={ref}

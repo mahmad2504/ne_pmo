@@ -281,15 +281,6 @@ function ProjectRow({ row, canEdit, canArrange, labelFor, onOpen, onOpenUsers, o
           </ul>
         ) : <span className="muted">—</span>}
       </td>
-      <td>
-        {row.tags?.length > 0 ? (
-          <ul className="label-list">
-            {row.tags.map((tag) => (
-              <li key={tag.id} className="label-chip label-chip--static" title={tag.title}>{tag.name}</li>
-            ))}
-          </ul>
-        ) : <span className="muted">—</span>}
-      </td>
       <td className="people-col">
         <UsersButton count={row.resource_count ?? row.assignment_count} onClick={() => onOpenUsers(row)} />
       </td>
@@ -760,7 +751,7 @@ export default function ProjectsPage({ canEdit, group, groups, resourceId, onSel
     ))
     : [];
   const showLoose = grouped && (!appliedQ || looseRows.length > 0);
-  const columnCount = 6 + (canEdit ? 1 : 0) + (canArrange ? 1 : 0);
+  const columnCount = 5 + (canEdit ? 1 : 0) + (canArrange ? 1 : 0);
   const showEmpty = !loading && rows.length === 0 && (!grouped || Boolean(appliedQ));
 
   function renderProject(row) {
@@ -988,7 +979,6 @@ export default function ProjectsPage({ canEdit, group, groups, resourceId, onSel
               <th className="name-col">Name</th>
               <th className="desc-cell">Description</th>
               <th>Views</th>
-              <th>Labels</th>
               <th className="people-col">People</th>
               <th className="status-col">Status</th>
               {canEdit ? <th className="archive-col"><span className="sr-only">Archive</span></th> : null}

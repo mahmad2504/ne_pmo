@@ -210,6 +210,33 @@ def test_status_report_keeps_bullet_lists(client):
     assert listed.json()["items"][0]["body"] == body
 
 
+def test_status_report_keeps_allowed_font_colors(client):
+    project = create_project(client, name="Nimbus")
+    body = (
+        "<p>"
+        '<span style="color:#dc2626">Red</span> '
+        '<span style="color: rgb(234, 88, 12)">Orange</span> '
+        '<font color="#16a34a">Green</font> '
+        '<span style="color:#2563eb;font-size:40px">Blue</span> '
+        '<span style="color:#7C3AED">Purple</span> '
+        '<span style="color:#111111">Plain</span>'
+        '<span style="color:#dc2626;background:url(javascript:alert(1))">Nope</span>'
+        "</p>"
+    )
+    created = client.post(f"/api/projects/{project['id']}/status-reports", json={"body": body})
+    assert created.status_code == 201, created.text
+    assert created.json()["body"] == (
+        "<p>"
+        '<span style="color:#dc2626">Red</span> '
+        '<span style="color:#ea580c">Orange</span> '
+        '<span style="color:#16a34a">Green</span> '
+        '<span style="color:#2563eb">Blue</span> '
+        '<span style="color:#7c3aed">Purple</span> '
+        "PlainNope"
+        "</p>"
+    )
+
+
 def test_labels_are_a_catalog(client):
     first = _label(client, name="dv", title="Design verification")
     duplicate = client.post("/api/tags", json={"name": "DV", "title": "Again"})

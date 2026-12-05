@@ -1,6 +1,49 @@
 const ALLOWED = new Set(['p', 'div', 'br', 'strong', 'b', 'em', 'i', 'ul', 'ol', 'li']);
 const DROP = new Set(['script', 'style']);
 
+export const REPORT_FONT_COLORS = [
+  { name: 'Red', value: '#dc2626' },
+  { name: 'Orange', value: '#ea580c' },
+  { name: 'Green', value: '#16a34a' },
+  { name: 'Blue', value: '#2563eb' },
+  { name: 'Purple', value: '#7c3aed' },
+];
+
+const FONT_COLOR_VALUES = new Set(REPORT_FONT_COLORS.map((color) => color.value));
+
+function normalizeFontColor(raw) {
+  if (!raw) return null;
+  const value = String(raw).trim().toLowerCase().replace(/!important/gi, '').replace(/\s+/g, ' ').trim();
+  const compact = value.replace(/\s/g, '');
+  if (FONT_COLOR_VALUES.has(compact)) return compact;
+  if (/^#[0-9a-f]{3}$/.test(compact)) {
+    const expanded = `#${compact[1]}${compact[1]}${compact[2]}${compact[2]}${compact[3]}${compact[3]}`;
+    return FONT_COLOR_VALUES.has(expanded) ? expanded : null;
+  }
+  const rgb = value.match(
+    /^rgba?\(\s*(\d{1,3})\s*(?:,|\s)\s*(\d{1,3})\s*(?:,|\s)\s*(\d{1,3})\s*(?:(?:,|\/)\s*[\d.]+%?\s*)?\)$/i,
+  );
+  if (!rgb) return null;
+  const hex = [rgb[1], rgb[2], rgb[3]].map((part) => {
+    const number = Number(part);
+    if (number > 255) return '';
+    return number.toString(16).padStart(2, '0');
+  }).join('');
+  const normalized = `#${hex}`;
+  return FONT_COLOR_VALUES.has(normalized) ? normalized : null;
+}
+
+function fontColorOf(el) {
+  const tag = el.tagName.toLowerCase();
+  if (tag === 'font') return normalizeFontColor(el.getAttribute('color'));
+  if (tag !== 'span') return null;
+  const style = el.getAttribute('style') || '';
+  if (/url\s*\(|expression\s*\(|javascript\s*:/i.test(style)) return null;
+  const declared = [...style.matchAll(/(?:^|;)\s*color\s*:\s*([^;]+)/gi)];
+  if (!declared.length) return null;
+  return normalizeFontColor(declared[declared.length - 1][1]);
+}
+
 function escapeText(value) {
   return value
     .replace(/&/g, '&amp;')
@@ -13,7 +56,7 @@ function serialize(node) {
   let text = '';
   node.childNodes.forEach((child) => {
     if (child.nodeType === Node.TEXT_NODE) {
-      const value = child.textContent || '';
+      const value = (child.textContent || '').replace(/\u200b/g, '');
       html += escapeText(value);
       text += value;
       return;
@@ -23,6 +66,13 @@ function serialize(node) {
     if (DROP.has(tag)) return;
     const inner = serialize(child);
     text += inner.text;
+    const color = fontColorOf(child);
+    if (color) {
+      if (inner.text.replace(/\u00a0/g, ' ').trim() || /<br>/i.test(inner.html)) {
+        html += `<span style="color:${color}">${inner.html}</span>`;
+      }
+      return;
+    }
     if (!ALLOWED.has(tag)) {
       html += inner.html;
       return;
