@@ -422,12 +422,62 @@ def _clean_id_list(value, *, invalid: str):
     return unique
 
 
+def _clean_optional_id(value, invalid: str) -> int | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(invalid)
+    return value
+
+
+class ViewSetCreate(APIModel):
+    name: str
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def name_clean(cls, value):
+        return _clean_name(value, required=True)
+
+
+class ViewSetPatch(APIModel):
+    name: str | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def name_clean(cls, value):
+        if value is None:
+            return None
+        return _clean_name(value, required=True)
+
+    @model_validator(mode="after")
+    def reject_blank_name(self):
+        if "name" in self.model_fields_set and not self.name:
+            raise ValueError("Name is required")
+        return self
+
+
+class ViewSetOut(APIModel):
+    id: int
+    name: str
+    position: int
+
+
 class ProjectGroupCreate(NamedCreate):
-    pass
+    view_set_id: int | None = None
+
+    @field_validator("view_set_id", mode="before")
+    @classmethod
+    def view_set_id_clean(cls, value):
+        return _clean_optional_id(value, "Invalid group")
 
 
 class ProjectGroupPatch(NamedPatch):
-    pass
+    view_set_id: int | None = None
+
+    @field_validator("view_set_id", mode="before")
+    @classmethod
+    def view_set_id_clean(cls, value):
+        return _clean_optional_id(value, "Invalid group")
 
 
 class ProjectGroupOut(APIModel):
@@ -436,6 +486,7 @@ class ProjectGroupOut(APIModel):
     description: str | None
     position: int
     project_count: int
+    view_set_id: int | None = None
 
 
 class ProjectGroupSectionCreate(APIModel):

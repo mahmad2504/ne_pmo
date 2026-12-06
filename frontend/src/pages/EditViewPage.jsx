@@ -13,6 +13,7 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
   const [view, setView] = useState(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [savedSetId, setSavedSetId] = useState(null);
   const [projects, setProjects] = useState([]);
   const [selected, setSelected] = useState(() => new Set());
   const [initial, setInitial] = useState(() => new Set());
@@ -34,6 +35,7 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
         setMissing(!found);
         setName(found?.name || '');
         setDescription(found?.description || '');
+        setSavedSetId(found?.view_set_id ?? null);
         const visible = projectRows.filter((project) => {
           const inView = project.groups?.some((item) => item.id === viewId);
           return !project.archived || inView;
@@ -71,7 +73,10 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
     setError('');
     setSaving(true);
     try {
-      await updateProjectGroup(viewId, { name, description });
+      await updateProjectGroup(viewId, {
+        name,
+        description,
+      });
       const changed = projects.filter((project) => selected.has(project.id) !== initial.has(project.id));
       await Promise.all(changed.map((project) => {
         const currentIds = (project.groups || []).map((item) => item.id);
@@ -81,7 +86,7 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
         return setProjectGroups(project.id, next);
       }));
       await onGroupsChanged();
-      onClose();
+      onClose(savedSetId);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -96,7 +101,7 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
     try {
       await deleteProjectGroup(viewId);
       await onGroupsChanged();
-      onDeleted();
+      onDeleted(savedSetId);
     } catch (err) {
       setError(err.message);
     }
@@ -109,7 +114,7 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
       <>
         <header className="main-header">
           <div>
-            <button type="button" className="link link--back" onClick={onClose}>Projects</button>
+            <button type="button" className="link link--back" onClick={() => onClose(savedSetId)}>Projects</button>
             <h1>{missing ? 'View not found' : 'Edit view'}</h1>
           </div>
         </header>
@@ -122,7 +127,7 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
     <div className="view-edit-page">
       <header className="main-header">
         <div>
-          <button type="button" className="link link--back" onClick={onClose}>Projects</button>
+          <button type="button" className="link link--back" onClick={() => onClose(savedSetId)}>Projects</button>
           <h1>Edit view</h1>
           {view?.name ? <p className="subtitle">{view.name}</p> : null}
         </div>
@@ -163,7 +168,7 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
         </div>
         <div className="form-actions field-wide">
           <button type="submit" className="btn btn--primary" disabled={saving}>Save</button>
-          <button type="button" className="btn btn--ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn btn--ghost" onClick={() => onClose(savedSetId)}>Cancel</button>
         </div>
       </form>
     </div>

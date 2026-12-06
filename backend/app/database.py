@@ -237,6 +237,31 @@ def _ensure_resource_company_email() -> None:
         connection.execute(text("ALTER TABLE resource_companies ADD COLUMN email VARCHAR(255)"))
 
 
+def _ensure_view_sets() -> None:
+    from sqlalchemy import inspect, text
+
+    columns = _column_names("project_groups")
+    if columns is None or "view_set_id" in columns:
+        return
+    engine = get_engine()
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "ALTER TABLE project_groups "
+                "ADD COLUMN view_set_id INTEGER REFERENCES view_sets(id) ON DELETE SET NULL"
+            )
+        )
+    indexes = {index["name"] for index in inspect(engine).get_indexes("project_groups")}
+    if "ix_project_groups_view_set_id" not in indexes:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_project_groups_view_set_id "
+                    "ON project_groups (view_set_id)"
+                )
+            )
+
+
 def _ensure_resource_resigned() -> None:
     from sqlalchemy import text
 
@@ -258,6 +283,7 @@ def init_db() -> None:
     Base.metadata.create_all(get_engine())
     _ensure_company_icon()
     _ensure_project_workspace()
+    _ensure_view_sets()
     _ensure_view_sections()
     _ensure_all_sections()
     _ensure_resource_resigned()

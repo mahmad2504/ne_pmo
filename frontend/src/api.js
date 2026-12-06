@@ -96,6 +96,10 @@ export const setProjectSection = (projectId, groupId, sectionId) => api(
   { method: 'PATCH', body: JSON.stringify({ section_id: sectionId }) },
 );
 
+export const listViewSets = () => api('/api/view-sets');
+export const createViewSet = (body) => api('/api/view-sets', { method: 'POST', body: JSON.stringify(body) });
+export const updateViewSet = (id, body) => api(`/api/view-sets/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+export const deleteViewSet = (id) => api(`/api/view-sets/${id}`, { method: 'DELETE' });
 export const listProjectGroups = () => api('/api/project-groups');
 export const createProjectGroup = (body) => api('/api/project-groups', { method: 'POST', body: JSON.stringify(body) });
 export const updateProjectGroup = (id, body) => api(`/api/project-groups/${id}`, { method: 'PATCH', body: JSON.stringify(body) });

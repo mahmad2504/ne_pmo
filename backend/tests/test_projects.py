@@ -530,3 +530,50 @@ def test_all_sections_are_separate_from_view_sections(client):
         f"/api/projects/{alpha['id']}/section",
         json={"section_id": None},
     ).status_code == 403
+
+
+def test_views_can_be_assigned_to_a_named_group(client):
+    companies = client.post("/api/view-sets", json={"name": "  Companies  "})
+    assert companies.status_code == 201, companies.text
+    assert companies.json()["name"] == "Companies"
+    companies_id = companies.json()["id"]
+
+    duplicate = client.post("/api/view-sets", json={"name": "companies"})
+    assert duplicate.status_code == 409
+
+    teams = client.post("/api/view-sets", json={"name": "Team views"})
+    assert teams.status_code == 201, teams.text
+    teams_id = teams.json()["id"]
+    assert [row["name"] for row in client.get("/api/view-sets").json()] == ["Companies", "Team views"]
+
+    altera = client.post("/api/project-groups", json={"name": "Altera", "view_set_id": companies_id})
+    assert altera.status_code == 201, altera.text
+    assert altera.json()["view_set_id"] == companies_id
+    arm = client.post("/api/project-groups", json={"name": "ARM", "view_set_id": companies_id}).json()
+    radio = client.post("/api/project-groups", json={"name": "Radio"}).json()
+    assert radio["view_set_id"] is None
+
+    missing = client.post("/api/project-groups", json={"name": "Labs", "view_set_id": 9999})
+    assert missing.status_code == 404
+
+    moved = client.patch(f"/api/project-groups/{radio['id']}", json={"view_set_id": teams_id})
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["view_set_id"] == teams_id
+
+    renamed = client.patch(f"/api/view-sets/{teams_id}", json={"name": "Teams"})
+    assert renamed.status_code == 200
+    assert renamed.json()["name"] == "Teams"
+
+    assert client.delete(f"/api/view-sets/{companies_id}").status_code == 204
+    kept = client.get("/api/project-groups").json()
+    by_name = {row["name"]: row for row in kept}
+    assert by_name["Altera"]["view_set_id"] is None
+    assert by_name["ARM"]["view_set_id"] is None
+    assert by_name["Radio"]["view_set_id"] == teams_id
+    assert "Altera" in by_name and "ARM" in by_name
+
+    client.set_roles(["user"])
+    assert client.get("/api/view-sets").status_code == 200
+    assert client.post("/api/view-sets", json={"name": "Nope"}).status_code == 403
+    assert client.patch(f"/api/view-sets/{teams_id}", json={"name": "Other"}).status_code == 403
+    assert client.delete(f"/api/view-sets/{teams_id}").status_code == 403

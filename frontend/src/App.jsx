@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { listProjectGroups } from './api.js';
+import { listProjectGroups, listViewSets } from './api.js';
 import { initKeycloak, sessionFromToken } from './keycloak.js';
 import AppShell from './pages/AppShell.jsx';
 import ArchivePage from './pages/ArchivePage.jsx';
@@ -14,9 +14,24 @@ import ProjectPage from './pages/ProjectPage.jsx';
 import ProjectsPage from './pages/ProjectsPage.jsx';
 import ResourcesPage from './pages/ResourcesPage.jsx';
 
-function groupQuery(group) {
-  if (!group) return '';
-  return `?group=${encodeURIComponent(group)}`;
+function projectsPath(group, setId) {
+  const params = new URLSearchParams();
+  if (setId) params.set('set', String(setId));
+  if (group) params.set('group', String(group));
+  const text = params.toString();
+  return text ? `/?${text}` : '/';
+}
+
+function projectsSearch(group, setId) {
+  const path = projectsPath(group, setId);
+  return path === '/' ? '' : path.slice(1);
+}
+
+function parseSet(params) {
+  const raw = params.get('set');
+  if (raw === 'all' || raw === 'none') return 'all';
+  if (raw && /^\d+$/.test(raw)) return raw;
+  return null;
 }
 
 function resourceQuery(resourceId) {
@@ -34,9 +49,10 @@ function parseRoute(path = window.location.pathname, search = window.location.se
   const params = new URLSearchParams(search);
   const raw = params.get('group');
   const group = raw && raw.trim() ? raw : null;
+  const setId = parseSet(params);
   const from = params.get('from') === 'archive' ? 'archive' : null;
   const resourceId = from ? null : parseResource(params);
-  const blank = { projectId: null, group: null, from: null, resourceId: null, viewId: null };
+  const blank = { projectId: null, group: null, setId: null, from: null, resourceId: null, viewId: null };
   if (path === '/resources') return { view: 'resources', ...blank };
   if (path === '/resigned') return { view: 'resigned', ...blank };
   if (path === '/departments') return { view: 'departments', ...blank };
@@ -52,11 +68,12 @@ function parseRoute(path = window.location.pathname, search = window.location.se
       view: from ? 'archive' : 'projects',
       projectId: Number(match[1]),
       group: resourceId ? null : group,
+      setId: resourceId ? null : setId,
       from,
       resourceId,
     };
   }
-  return { view: 'projects', projectId: null, group: resourceId ? null : group, from: null, resourceId };
+  return { view: 'projects', projectId: null, group: resourceId ? null : group, setId: resourceId ? null : setId, from: null, resourceId };
 }
 
 function pathFor(route) {
@@ -68,12 +85,12 @@ function pathFor(route) {
   if (route.view === 'labels') return '/labels';
   if (route.view === 'view-edit') return `/views/${route.viewId}`;
   if (route.projectId) {
-    const query = route.from === 'archive' ? '?from=archive' : (resourceQuery(route.resourceId) || groupQuery(route.group));
+    const query = route.from === 'archive' ? '?from=archive' : (resourceQuery(route.resourceId) || projectsSearch(route.group, route.setId));
     return `/projects/${route.projectId}${query}`;
   }
   if (route.view === 'archive') return '/archive';
   if (route.resourceId) return `/${resourceQuery(route.resourceId)}`;
-  return `/${groupQuery(route.group)}`;
+  return projectsPath(route.group, route.setId);
 }
 
 function currentLocation() {
@@ -90,6 +107,8 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [route, setRoute] = useState(() => parseRoute());
   const [groups, setGroups] = useState([]);
+  const [viewSets, setViewSets] = useState([]);
+  const [catalogReady, setCatalogReady] = useState(false);
   const routeRef = useRef(route);
   const leaveGuardRef = useRef(null);
   routeRef.current = route;
@@ -108,8 +127,9 @@ export default function App() {
   }
 
   const reloadGroups = useCallback(async () => {
-    const viewRows = await listProjectGroups();
+    const [viewRows, setRows] = await Promise.all([listProjectGroups(), listViewSets()]);
     setGroups(viewRows);
+    setViewSets(setRows);
   }, []);
 
   useEffect(() => {
@@ -156,7 +176,7 @@ export default function App() {
 
   useEffect(() => {
     if (!session || route.view !== 'view-edit' || session.roles.includes('admin')) return;
-    const path = route.viewId ? `/?group=${encodeURIComponent(route.viewId)}` : '/';
+    const path = route.viewId ? projectsPath(route.viewId, null) : '/';
     if (currentLocation() === path) return;
     window.history.replaceState(null, '', path);
     setRoute(parseRoute());
@@ -165,17 +185,55 @@ export default function App() {
   useEffect(() => {
     if (!session || !canView(session)) return;
     let active = true;
-    listProjectGroups()
-      .then((viewRows) => {
-        if (active) setGroups(viewRows);
+    setCatalogReady(false);
+    Promise.all([listProjectGroups(), listViewSets()])
+      .then(([viewRows, setRows]) => {
+        if (!active) return;
+        setGroups(viewRows);
+        setViewSets(setRows);
       })
       .catch(() => {
-        if (active) setGroups([]);
+        if (!active) return;
+        setGroups([]);
+        setViewSets([]);
+      })
+      .finally(() => {
+        if (active) setCatalogReady(true);
       });
     return () => {
       active = false;
     };
   }, [session]);
+
+  useEffect(() => {
+    if (!catalogReady || !session || route.view !== 'projects' || route.projectId || route.resourceId) return;
+    if (viewSets.length === 0) {
+      if (!route.setId || route.setId === 'all') return;
+      const path = projectsPath(route.group, null);
+      if (currentLocation() === path) return;
+      window.history.replaceState(null, '', path);
+      setRoute(parseRoute());
+      return;
+    }
+    const known = route.setId === 'all' || viewSets.some((item) => String(item.id) === route.setId);
+    const selectedView = route.group && /^\d+$/.test(route.group)
+      ? groups.find((item) => String(item.id) === route.group)
+      : null;
+    let nextSet = route.setId;
+    if (!known) {
+      if (selectedView && selectedView.view_set_id != null) nextSet = String(selectedView.view_set_id);
+      else nextSet = 'all';
+    }
+    let nextGroup = route.group;
+    if (selectedView && nextSet !== 'all') {
+      const owner = selectedView.view_set_id == null ? 'all' : String(selectedView.view_set_id);
+      if (owner !== nextSet) nextGroup = null;
+    }
+    const path = projectsPath(nextGroup, nextSet);
+    if (currentLocation() === path) return;
+    window.history.replaceState(null, '', path);
+    setRoute(parseRoute());
+  }, [catalogReady, session, route, groups, viewSets]);
 
   async function go(path) {
     if (currentLocation() === path) {
@@ -215,6 +273,12 @@ export default function App() {
       session={session}
       view={route.from === 'archive' ? 'archive' : (route.projectId || route.view === 'view-edit' ? 'projects' : route.view)}
       onNavigate={navigate}
+      canEdit={canEdit}
+      viewSets={viewSets}
+      groups={groups}
+      setId={route.setId}
+      onSelectSet={(value) => go(projectsPath(null, value))}
+      onGroupsChanged={reloadGroups}
     >
       {route.view === 'resources' ? (
         <ResourcesPage key="resources" canEdit={canEdit} onOpenProjects={(id) => go(`/?resource=${id}`)} />
@@ -235,7 +299,7 @@ export default function App() {
           canEdit={canEdit}
           registerLeaveGuard={registerLeaveGuard}
           backLabel={route.from === 'archive' ? 'Archive' : 'Projects'}
-          onClose={() => go(route.from === 'archive' ? '/archive' : (route.resourceId ? `/?resource=${route.resourceId}` : `/${groupQuery(route.group)}`))}
+          onClose={() => go(route.from === 'archive' ? '/archive' : (route.resourceId ? `/?resource=${route.resourceId}` : projectsPath(route.group, route.setId)))}
           onOpenProjects={(id) => go(`/?resource=${id}`)}
         />
       ) : route.view === 'archive' ? (
@@ -246,8 +310,8 @@ export default function App() {
             key={route.viewId}
             viewId={route.viewId}
             onGroupsChanged={reloadGroups}
-            onClose={() => go(`/?group=${route.viewId}`)}
-            onDeleted={() => go('/')}
+            onClose={(viewSetId) => go(projectsPath(route.viewId, viewSetId == null ? 'all' : viewSetId))}
+            onDeleted={(viewSetId) => go(projectsPath(null, viewSetId == null ? 'all' : viewSetId))}
           />
         ) : (
           <p className="muted">Loading…</p>
@@ -257,12 +321,19 @@ export default function App() {
           canEdit={canEdit}
           group={route.group}
           groups={groups}
+          setId={route.setId}
+          viewSets={viewSets}
           onGroupsChanged={reloadGroups}
-          onSelectGroup={(value) => go(value ? `/?group=${encodeURIComponent(value)}` : '/')}
+          onSelectGroup={(value, viewSetId) => {
+            const nextSet = viewSetId === undefined
+              ? route.setId
+              : (viewSetId == null ? 'all' : viewSetId);
+            go(projectsPath(value, nextSet));
+          }}
           onEditView={(id) => go(`/views/${id}`)}
           resourceId={route.resourceId}
           onClearResource={() => go('/')}
-          onOpenProject={(id) => go(`/projects/${id}${route.resourceId ? resourceQuery(route.resourceId) : groupQuery(route.group)}`)}
+          onOpenProject={(id) => go(`/projects/${id}${route.resourceId ? resourceQuery(route.resourceId) : projectsSearch(route.group, route.setId)}`)}
         />
       )}
     </AppShell>

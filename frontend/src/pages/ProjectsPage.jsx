@@ -321,7 +321,19 @@ function ProjectRow({ row, canEdit, canArrange, labelFor, onOpen, onOpenUsers, o
   );
 }
 
-export default function ProjectsPage({ canEdit, group, groups, resourceId, onSelectGroup, onEditView, onOpenProject, onClearResource, onGroupsChanged }) {
+export default function ProjectsPage({
+  canEdit,
+  group,
+  groups,
+  setId,
+  viewSets = [],
+  resourceId,
+  onSelectGroup,
+  onEditView,
+  onOpenProject,
+  onClearResource,
+  onGroupsChanged,
+}) {
   const [rows, setRows] = useState([]);
   const [lifecycle, setLifecycle] = useState([]);
   const [labels, setLabels] = useState([]);
@@ -354,6 +366,23 @@ export default function ProjectsPage({ canEdit, group, groups, resourceId, onSel
   const openGroupId = group && /^\d+$/.test(group) ? Number(group) : null;
   const openGroup = groups.find((item) => item.id === openGroupId) || null;
   const allMode = !resourceId && !group;
+  const showSets = viewSets.length > 0 && !resourceId;
+  const visibleGroups = !showSets || setId === 'all'
+    ? groups
+    : groups.filter((item) => String(item.view_set_id) === setId);
+
+  function selectListedView(viewId) {
+    if (!viewId) {
+      onSelectGroup(null);
+      return;
+    }
+    if (setId === 'all') {
+      onSelectGroup(String(viewId));
+      return;
+    }
+    const match = groups.find((item) => String(item.id) === String(viewId));
+    onSelectGroup(String(viewId), match ? match.view_set_id ?? null : undefined);
+  }
 
   function labelFor(code) {
     return lifecycle.find((item) => item.code === code)?.label || code;
@@ -707,12 +736,15 @@ export default function ProjectsPage({ canEdit, group, groups, resourceId, onSel
     event.preventDefault();
     setViewFormError('');
     try {
-      const created = await createProjectGroup({ name: viewForm.name, description: viewForm.description });
+      const created = await createProjectGroup({
+        name: viewForm.name,
+        description: viewForm.description,
+      });
       setShowViewForm(false);
       setViewForm(emptyView);
       setViewFormError('');
       await onGroupsChanged();
-      onSelectGroup(String(created.id));
+      onSelectGroup(String(created.id), created.view_set_id ?? null);
     } catch (err) {
       setViewFormError(err.message);
     }
@@ -773,7 +805,7 @@ export default function ProjectsPage({ canEdit, group, groups, resourceId, onSel
         onOpen={onOpenProject}
         onOpenUsers={openUsers}
         onArchive={onArchive}
-        onSelectGroup={onSelectGroup}
+        onSelectGroup={selectListedView}
         onDragStart={onDragStartProject}
         onDragEnd={onDragEndProject}
       />
@@ -819,21 +851,23 @@ export default function ProjectsPage({ canEdit, group, groups, resourceId, onSel
         <button
           type="button"
           className={!group ? 'view-bar__item view-bar__item--active' : 'view-bar__item'}
-          onClick={() => onSelectGroup(null)}
+          onClick={() => selectListedView(null)}
         >
           All
         </button>
-        {groups.map((item) => (
+        {visibleGroups.map((item) => (
           <button
             key={item.id}
             type="button"
             className={String(item.id) === group ? 'view-bar__item view-bar__item--active' : 'view-bar__item'}
-            onClick={() => onSelectGroup(String(item.id))}
+            onClick={() => selectListedView(item.id)}
           >
             {item.name}
           </button>
         ))}
-        {groups.length === 0 ? <p className="view-bar__empty">No views yet</p> : null}
+        {visibleGroups.length === 0 ? (
+          <p className="view-bar__empty">{showSets ? 'No views in this group' : 'No views yet'}</p>
+        ) : null}
       </nav>
       {error ? <p className="banner" role="alert">{error}</p> : null}
       {openGroup?.description ? <p className="view-tools muted">{openGroup.description}</p> : null}

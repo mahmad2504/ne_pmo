@@ -128,6 +128,16 @@ class ProjectSection(Base):
     projects: Mapped[list[Project]] = relationship(back_populates="section")
 
 
+class ViewSet(Base):
+    __tablename__ = "view_sets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    position: Mapped[int] = mapped_column(nullable=False, default=0)
+
+    views: Mapped[list["ProjectGroup"]] = relationship(back_populates="view_set")
+
+
 class ProjectGroup(Base):
     __tablename__ = "project_groups"
 
@@ -135,6 +145,9 @@ class ProjectGroup(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     position: Mapped[int] = mapped_column(nullable=False, default=0)
+    view_set_id: Mapped[int | None] = mapped_column(
+        ForeignKey("view_sets.id", ondelete="SET NULL"), index=True
+    )
 
     memberships: Mapped[list["ProjectGroupMember"]] = relationship(
         back_populates="group", cascade="all, delete-orphan"
@@ -142,6 +155,7 @@ class ProjectGroup(Base):
     sections: Mapped[list["ProjectGroupSection"]] = relationship(
         back_populates="group", cascade="all, delete-orphan"
     )
+    view_set: Mapped[ViewSet | None] = relationship(back_populates="views")
 
 
 class ProjectGroupSection(Base):
@@ -258,6 +272,7 @@ Index("uq_departments_name_ci", func.lower(Department.name), unique=True)
 Index("uq_designations_name_ci", func.lower(Designation.name), unique=True)
 Index("uq_companies_name_ci", func.lower(Company.name), unique=True)
 Index("uq_resources_email_ci", func.lower(Resource.email), unique=True)
+Index("uq_view_sets_name_ci", func.lower(ViewSet.name), unique=True)
 Index("uq_project_groups_name_ci", func.lower(ProjectGroup.name), unique=True)
 Index(
     "uq_project_group_sections_name_ci",

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.errors import AppError
 from app.models import ProjectGroup, ProjectGroupMember, ProjectGroupSection
+from app.services.view_sets import require_set
 from app.schemas import (
     ProjectGroupCreate,
     ProjectGroupPatch,
@@ -41,6 +42,7 @@ def _payload(db: Session, row: ProjectGroup) -> dict:
         "description": row.description,
         "position": row.position,
         "project_count": _count(db, row.id),
+        "view_set_id": row.view_set_id,
     }
 
 
@@ -55,10 +57,13 @@ def create_group(db: Session, body: ProjectGroupCreate) -> dict:
     if _taken(db, body.name) is not None:
         raise AppError(409, "A view with that name already exists")
     last = db.scalar(select(func.max(ProjectGroup.position)))
+    if body.view_set_id is not None:
+        require_set(db, body.view_set_id)
     row = ProjectGroup(
         name=body.name,
         description=body.description,
         position=0 if last is None else int(last) + 1,
+        view_set_id=body.view_set_id,
     )
     try:
         with db.begin_nested():
@@ -78,6 +83,10 @@ def patch_group(db: Session, group_id: int, body: ProjectGroupPatch) -> dict:
         row.name = body.name
     if "description" in fields:
         row.description = body.description
+    if "view_set_id" in fields:
+        if body.view_set_id is not None:
+            require_set(db, body.view_set_id)
+        row.view_set_id = body.view_set_id
     try:
         with db.begin_nested():
             db.flush()

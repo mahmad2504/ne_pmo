@@ -18,6 +18,7 @@ from app.routers import (
     projects,
     resources,
     tags,
+    view_sets,
 )
 
 
@@ -82,3 +83,4 @@ app.include_router(departments.router)
 app.include_router(companies.router)
 app.include_router(catalog.router)
 app.include_router(tags.router)
+app.include_router(view_sets.router)
