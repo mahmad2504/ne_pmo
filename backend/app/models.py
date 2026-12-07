@@ -266,6 +266,27 @@ class ProjectStatusReport(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     project: Mapped[Project] = relationship(back_populates="status_reports")
+    images: Mapped[list["ProjectStatusReportImage"]] = relationship(
+        back_populates="report",
+        cascade="all, delete-orphan",
+        order_by="ProjectStatusReportImage.id",
+    )
+
+
+class ProjectStatusReportImage(Base):
+    __tablename__ = "project_status_report_images"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    report_id: Mapped[int] = mapped_column(
+        ForeignKey("project_status_reports.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    size: Mapped[int] = mapped_column(Integer, nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    report: Mapped[ProjectStatusReport] = relationship(back_populates="images")
 
 
 Index("uq_departments_name_ci", func.lower(Department.name), unique=True)

@@ -900,11 +900,19 @@ class StatusReportPatch(APIModel):
         return _clean_report_flag(value)
 
 
+class StatusReportImageOut(APIModel):
+    id: int
+    filename: str
+    content_type: str
+    size: int
+
+
 class StatusReportOut(APIModel):
     id: int
     project_id: int
     body: str
     flag: str | None
+    images: list[StatusReportImageOut] = Field(default_factory=list)
     created_at: Utc
     updated_at: Utc
 

@@ -35,6 +35,12 @@ const emptyForm = {
 const emptyView = { name: '', description: '' };
 const emptySection = { name: '', id: null };
 
+function compareViews(left, right) {
+  const byName = left.name.localeCompare(right.name, undefined, { sensitivity: 'base' });
+  if (byName !== 0) return byName;
+  return left.id - right.id;
+}
+
 function sectionIdOf(row, viewId, knownIds) {
   const membership = (row.groups || []).find((item) => item.id === viewId);
   const sectionId = membership?.section_id ?? null;
@@ -275,7 +281,7 @@ function ProjectRow({ row, canEdit, canArrange, labelFor, onOpen, onOpenUsers, o
       <td className="views-cell">
         {row.groups?.length > 0 ? (
           <ul className="label-list">
-            {row.groups.map((group) => (
+            {[...row.groups].sort(compareViews).map((group) => (
               <li key={group.id}>
                 <button
                   type="button"

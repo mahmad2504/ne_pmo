@@ -19,12 +19,28 @@ function messageFrom(payload) {
 }
 
 async function api(path, options = {}) {
+  const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = {
-    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+    ...(options.body && !isForm ? { 'Content-Type': 'application/json' } : {}),
     ...(await authHeader()),
     ...options.headers,
   };
   const response = await fetch(path, { ...options, headers, cache: 'no-store' });
+  if (options.responseType === 'blob') {
+    if (!response.ok) {
+      const text = await response.text();
+      let payload = null;
+      if (text) {
+        try {
+          payload = JSON.parse(text);
+        } catch {
+          payload = null;
+        }
+      }
+      throw new Error(messageFrom(payload) || `Request failed (${response.status})`);
+    }
+    return response.blob();
+  }
   if (response.status === 204) return null;
   const text = await response.text();
   let payload = null;
@@ -132,6 +148,19 @@ export const listStatusReports = (projectId, { limit, offset } = {}) => {
 export const createStatusReport = (projectId, body) => api(`/api/projects/${projectId}/status-reports`, { method: 'POST', body: JSON.stringify(body) });
 export const updateStatusReport = (projectId, reportId, body) => api(`/api/projects/${projectId}/status-reports/${reportId}`, { method: 'PATCH', body: JSON.stringify(body) });
 export const deleteStatusReport = (projectId, reportId) => api(`/api/projects/${projectId}/status-reports/${reportId}`, { method: 'DELETE' });
+export const uploadStatusReportImage = (projectId, reportId, file) => {
+  const form = new FormData();
+  form.append('file', file);
+  return api(`/api/projects/${projectId}/status-reports/${reportId}/images`, { method: 'POST', body: form });
+};
+export const fetchStatusReportImage = (projectId, reportId, imageId) => api(
+  `/api/projects/${projectId}/status-reports/${reportId}/images/${imageId}`,
+  { responseType: 'blob' },
+);
+export const deleteStatusReportImage = (projectId, reportId, imageId) => api(
+  `/api/projects/${projectId}/status-reports/${reportId}/images/${imageId}`,
+  { method: 'DELETE' },
+);
 
 export const listTags = () => api('/api/tags');
 export const createTag = (body) => api('/api/tags', { method: 'POST', body: JSON.stringify(body) });

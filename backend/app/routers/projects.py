@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from fastapi.responses import Response as RawResponse
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,7 @@ from app.schemas import (
     ProjectPatch,
     ProjectWrite,
     StatusReportCreate,
+    StatusReportImageOut,
     StatusReportList,
     StatusReportOut,
     StatusReportPatch,
@@ -193,6 +194,57 @@ def patch_status_report(
 )
 def delete_status_report(project_id: int, report_id: int, db: Session = Depends(get_db, scope="function")):
     service.delete_status_report(db, project_id, report_id)
+    return RawResponse(status_code=204)
+
+
+@router.post(
+    "/{project_id}/status-reports/{report_id}/images",
+    status_code=201,
+    response_model=StatusReportImageOut,
+    dependencies=[Depends(require_admin)],
+)
+def upload_status_report_image(
+    project_id: int,
+    report_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db, scope="function"),
+):
+    return service.add_status_report_image(db, project_id, report_id, file)
+
+
+@router.get(
+    "/{project_id}/status-reports/{report_id}/images/{image_id}",
+    dependencies=[Depends(require_reader)],
+)
+def download_status_report_image(
+    project_id: int,
+    report_id: int,
+    image_id: int,
+    db: Session = Depends(get_db, scope="function"),
+):
+    payload = service.read_status_report_image(db, project_id, report_id, image_id)
+    filename = payload["filename"].replace('"', "")
+    return RawResponse(
+        content=payload["data"],
+        media_type=payload["content_type"],
+        headers={
+            "Content-Disposition": f'inline; filename="{filename}"',
+            "Cache-Control": "private, max-age=3600",
+        },
+    )
+
+
+@router.delete(
+    "/{project_id}/status-reports/{report_id}/images/{image_id}",
+    dependencies=[Depends(require_admin)],
+)
+def delete_status_report_image(
+    project_id: int,
+    report_id: int,
+    image_id: int,
+    db: Session = Depends(get_db, scope="function"),
+):
+    service.delete_status_report_image(db, project_id, report_id, image_id)
     return RawResponse(status_code=204)
 
 

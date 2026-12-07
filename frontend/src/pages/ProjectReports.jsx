@@ -1,6 +1,11 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { fetchStatusReportImage } from '../api.js';
 import { reportHasText, sanitizeReportHtml } from '../reportHtml.js';
 import RichTextEditor from './RichTextEditor.jsx';
+
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_IMAGES = 8;
+const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
 const FLAGS = [
   { value: '', label: 'None' },
@@ -61,12 +66,151 @@ function reportDraftDirty(draft, body, baseline) {
   return sanitizeReportHtml(body) !== sanitizeReportHtml(baseline.body);
 }
 
+function imageCount(report) {
+  return Array.isArray(report?.images) ? report.images.length : 0;
+}
+
+function imageNote(report) {
+  const count = imageCount(report);
+  if (!count) return '';
+  return count === 1 ? ', 1 image' : `, ${count} images`;
+}
+
+function isReportImage(file) {
+  if (IMAGE_TYPES.has(file?.type)) return true;
+  return /\.(png|jpe?g|webp|gif)$/i.test(file?.name || '');
+}
+
+function releasePending(items) {
+  items.forEach((item) => URL.revokeObjectURL(item.url));
+}
+
+function ReportImageGallery({
+  projectId,
+  reportId,
+  images,
+  pending,
+  readOnly,
+  disabled,
+  onAdd,
+  onRemoveSaved,
+  onRemovePending,
+}) {
+  const inputRef = useRef(null);
+  const [previews, setPreviews] = useState([]);
+  const imageKey = images.map((image) => image.id).join(',');
+
+  useEffect(() => {
+    if (!projectId || reportId == null || !images.length) {
+      setPreviews([]);
+      return undefined;
+    }
+    let cancelled = false;
+    const created = [];
+    Promise.all(images.map(async (image) => {
+      const blob = await fetchStatusReportImage(projectId, reportId, image.id);
+      const url = URL.createObjectURL(blob);
+      created.push(url);
+      return { id: image.id, url, filename: image.filename };
+    })).then((rows) => {
+      if (cancelled) {
+        rows.forEach((row) => URL.revokeObjectURL(row.url));
+        return;
+      }
+      setPreviews(rows);
+    }).catch(() => {
+      if (!cancelled) setPreviews([]);
+    });
+    return () => {
+      cancelled = true;
+      created.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [projectId, reportId, imageKey, images]);
+
+  const visible = images.length + pending.length;
+
+  return (
+    <div className="report-images">
+      {readOnly ? null : (
+        <>
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm"
+            disabled={disabled}
+            onClick={() => inputRef.current?.click()}
+          >
+            Add images
+          </button>
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            multiple
+            hidden
+            onChange={(event) => {
+              onAdd(event.target.files);
+              event.target.value = '';
+            }}
+          />
+        </>
+      )}
+      {visible ? (
+        <div className="report-images__row">
+          {images.map((image) => {
+            const preview = previews.find((row) => row.id === image.id);
+            return (
+              <figure key={image.id} className="report-images__item">
+                {preview?.url ? (
+                  <img src={preview.url} alt={image.filename || 'Report image'} />
+                ) : (
+                  <span className="report-images__placeholder" />
+                )}
+                {readOnly ? null : (
+                  <button
+                    type="button"
+                    className="report-images__remove"
+                    aria-label={`Remove ${image.filename || 'image'}`}
+                    disabled={disabled}
+                    onClick={() => onRemoveSaved(image.id)}
+                  >
+                    ×
+                  </button>
+                )}
+              </figure>
+            );
+          })}
+          {pending.map((item) => (
+            <figure key={item.key} className="report-images__item">
+              <img src={item.url} alt={item.file.name || 'Report image'} />
+              <button
+                type="button"
+                className="report-images__remove"
+                aria-label={`Remove ${item.file.name || 'image'}`}
+                disabled={disabled}
+                onClick={() => onRemovePending(item.key)}
+              >
+                ×
+              </button>
+            </figure>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function ReportComposer({
   draft,
   busy,
   error,
   readOnly = false,
   confirmingDelete = false,
+  projectId,
+  images,
+  pending,
+  onAddImages,
+  onRemoveSaved,
+  onRemovePending,
   onChange,
   onBodyChange,
   onCancel,
@@ -148,6 +292,17 @@ function ReportComposer({
             disabled={locked}
             onChange={onBodyChange}
           />
+          <ReportImageGallery
+            projectId={projectId}
+            reportId={draft.id}
+            images={images}
+            pending={pending}
+            readOnly={readOnly}
+            disabled={locked}
+            onAdd={onAddImages}
+            onRemoveSaved={onRemoveSaved}
+            onRemovePending={onRemovePending}
+          />
           {error ? (
             <p className="modal__error" role="alert">
               {error}
@@ -196,6 +351,7 @@ function ReportComposer({
 }
 
 export default function ProjectReports({
+  projectId,
   reports = [],
   latestReport = null,
   total = 0,
@@ -215,8 +371,17 @@ export default function ProjectReports({
   const [body, setBody] = useState('');
   const [localError, setLocalError] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [savedImages, setSavedImages] = useState([]);
+  const [pendingImages, setPendingImages] = useState([]);
+  const [removedImageIds, setRemovedImageIds] = useState([]);
   const canEdit = Boolean(onSave);
-  const reportDirty = reportDraftDirty(draft, body, baseline);
+  const visibleImages = useMemo(
+    () => savedImages.filter((image) => !removedImageIds.includes(image.id)),
+    [savedImages, removedImageIds],
+  );
+  const reportDirty = Boolean(draft) && (
+    reportDraftDirty(draft, body, baseline) || pendingImages.length > 0 || removedImageIds.length > 0
+  );
 
   useEffect(() => {
     onDirtyChange?.(reportDirty);
@@ -224,8 +389,18 @@ export default function ProjectReports({
 
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
+  function resetImages(images = []) {
+    setPendingImages((current) => {
+      releasePending(current);
+      return [];
+    });
+    setRemovedImageIds([]);
+    setSavedImages(images);
+  }
+
   function closeDraft() {
     if (busy) return;
+    resetImages([]);
     setDraft(null);
     setBaseline(null);
     setBody('');
@@ -249,6 +424,7 @@ export default function ProjectReports({
     setOpen(true);
     setLocalError('');
     setBody('');
+    resetImages([]);
     setBaseline(next);
     setDraft({ id: null, date: next.date, flag: '', key: `new-${Date.now()}` });
   }
@@ -264,6 +440,7 @@ export default function ProjectReports({
     setConfirmingDelete(false);
     setLocalError('');
     setBody(next.body);
+    resetImages(report.images || []);
     setBaseline(next);
     setDraft({
       id: report.id,
@@ -292,13 +469,75 @@ export default function ProjectReports({
         body: stored,
         created_at: `${draft.date}T00:00:00Z`,
         flag: draft.flag || null,
+        removeImageIds: removedImageIds,
+        addImages: pendingImages.map((item) => item.file),
       });
-      setDraft(null);
-      setBaseline(null);
-      setBody('');
-    } catch {
-      // The parent surfaces the request error.
+      closeDraft();
+    } catch (err) {
+      if (!err?.savedId) return;
+      const remaining = new Set(err.remainingFiles || []);
+      const removedLeft = new Set(err.remainingRemoveIds || []);
+      const dropped = new Set(removedImageIds.filter((id) => !removedLeft.has(id)));
+      setDraft((current) => (current ? { ...current, id: err.savedId } : current));
+      setBaseline((current) => (
+        current ? { ...current, date: draft.date, flag: draft.flag || '', body: stored } : current
+      ));
+      setRemovedImageIds([...(err.remainingRemoveIds || [])]);
+      setSavedImages((current) => [
+        ...current.filter((image) => !dropped.has(image.id)),
+        ...(err.uploaded || []),
+      ]);
+      setPendingImages((current) => {
+        const next = [];
+        current.forEach((item) => {
+          if (remaining.has(item.file)) next.push(item);
+          else URL.revokeObjectURL(item.url);
+        });
+        return next;
+      });
+      setLocalError(err.message || 'Could not save images.');
     }
+  }
+
+  function addImages(fileList) {
+    const files = [...(fileList || [])];
+    if (!files.length) return;
+    const kept = savedImages.filter((image) => !removedImageIds.includes(image.id)).length + pendingImages.length;
+    let room = MAX_IMAGES - kept;
+    const accepted = [];
+    let message = '';
+    files.forEach((file) => {
+      if (message) return;
+      const name = file.name || 'Image';
+      if (!isReportImage(file)) {
+        message = `${name} must be a PNG, JPEG, WebP, or GIF.`;
+        return;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        message = `${name} must be 4 MB or smaller.`;
+        return;
+      }
+      if (room <= 0) {
+        message = 'A report can have at most 8 images.';
+        return;
+      }
+      room -= 1;
+      accepted.push({
+        key: `${name}-${file.size}-${Date.now()}-${accepted.length}`,
+        file,
+        url: URL.createObjectURL(file),
+      });
+    });
+    if (accepted.length) setPendingImages((current) => [...current, ...accepted]);
+    setLocalError(message);
+  }
+
+  function removePendingImage(key) {
+    setPendingImages((current) => {
+      const item = current.find((row) => row.key === key);
+      if (item) URL.revokeObjectURL(item.url);
+      return current.filter((row) => row.key !== key);
+    });
   }
 
   async function removeReport(reportId) {
@@ -344,8 +583,8 @@ export default function ProjectReports({
               className={`report-label report-label--${latestReport.flag || 'none'}${draft?.id === latestReport.id ? ' report-label--current' : ''}`}
               aria-label={
                 FLAG_LABELS[latestReport.flag]
-                  ? `${canEdit ? 'Edit' : 'View'} report from ${lastReportOn}, ${FLAG_LABELS[latestReport.flag]}`
-                  : `${canEdit ? 'Edit' : 'View'} report from ${lastReportOn}`
+                  ? `${canEdit ? 'Edit' : 'View'} report from ${lastReportOn}, ${FLAG_LABELS[latestReport.flag]}${imageNote(latestReport)}`
+                  : `${canEdit ? 'Edit' : 'View'} report from ${lastReportOn}${imageNote(latestReport)}`
               }
               aria-pressed={draft?.id === latestReport.id}
               title={FLAG_LABELS[latestReport.flag] || 'No flag'}
@@ -353,6 +592,7 @@ export default function ProjectReports({
               onClick={() => startEdit(latestReport)}
             >
               Last report on {lastReportOn}
+              {imageCount(latestReport) ? <span className="report-label__count">{imageCount(latestReport)}</span> : null}
             </button>
           ) : null}
         </div>
@@ -378,8 +618,8 @@ export default function ProjectReports({
               const editingThis = draft?.id === report.id;
               const action = canEdit ? 'Edit' : 'View';
               const name = flagLabel
-                ? `${action} report from ${dateLabel}, ${flagLabel}`
-                : `${action} report from ${dateLabel}`;
+                ? `${action} report from ${dateLabel}, ${flagLabel}${imageNote(report)}`
+                : `${action} report from ${dateLabel}${imageNote(report)}`;
               return (
                 <li key={report.id}>
                   <button
@@ -392,6 +632,7 @@ export default function ProjectReports({
                     onClick={() => startEdit(report)}
                   >
                     {dateLabel}
+                    {imageCount(report) ? <span className="report-label__count">{imageCount(report)}</span> : null}
                   </button>
                 </li>
               );
@@ -431,6 +672,12 @@ export default function ProjectReports({
         readOnly={!canEdit}
         confirmingDelete={confirmingDelete}
         error={localError || error}
+        projectId={projectId}
+        images={visibleImages}
+        pending={pendingImages}
+        onAddImages={addImages}
+        onRemoveSaved={(imageId) => setRemovedImageIds((current) => (current.includes(imageId) ? current : [...current, imageId]))}
+        onRemovePending={removePendingImage}
         onChange={setDraft}
         onBodyChange={setBody}
         onCancel={closeDraft}

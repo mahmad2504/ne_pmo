@@ -95,6 +95,17 @@ async function ensureRole(token, name) {
   return json;
 }
 
+async function allowBlankLastName(token) {
+  const { json: profile } = await admin(token, 'GET', `/admin/realms/${realm}/users/profile`);
+  const attributes = profile.attributes.map((attribute) => {
+    if (attribute.name !== 'lastName') return attribute;
+    const next = { ...attribute };
+    delete next.required;
+    return next;
+  });
+  await admin(token, 'PUT', `/admin/realms/${realm}/users/profile`, { ...profile, attributes });
+}
+
 async function ensureUser(token, user) {
   const { json: found } = await admin(
     token,
@@ -266,6 +277,7 @@ async function main() {
   });
   await ensureAudienceMapper(token, frontendClient);
 
+  await allowBlankLastName(token);
   for (const user of config.users) await ensureUser(token, user);
   await assertAccessToken('alice', 'alice123', 'user');
   await assertAccessToken('bob', 'bob123', 'admin');

@@ -9,6 +9,7 @@ import {
   deleteContribution,
   deleteProject,
   deleteStatusReport,
+  deleteStatusReportImage,
   getProject,
   getResource,
   listCompanies,
@@ -28,6 +29,7 @@ import {
   updateContribution,
   updateProject,
   updateStatusReport,
+  uploadStatusReportImage,
 } from '../api.js';
 import AssignResourceForm from './AssignResourceForm.jsx';
 import ProjectReports from './ProjectReports.jsx';
@@ -184,8 +186,8 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
     setProject(next);
   }
 
-  async function refreshReports(page = reportPage) {
-    setReportBusy(true);
+  async function refreshReports(page = reportPage, { manageBusy = true } = {}) {
+    if (manageBusy) setReportBusy(true);
     setReportError('');
     try {
       const result = await listStatusReports(projectId, {
@@ -201,7 +203,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
     } catch (err) {
       setReportError(err.message);
     } finally {
-      setReportBusy(false);
+      if (manageBusy) setReportBusy(false);
     }
   }
 
@@ -534,19 +536,47 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
   }
 
   async function onSaveReport(draft) {
+    setReportBusy(true);
     setReportError('');
     const body = {
       body: draft.body,
       created_at: draft.created_at,
       flag: draft.flag,
     };
+    const page = draft.id ? reportPage : 1;
     try {
-      if (draft.id) await updateStatusReport(projectId, draft.id, body);
-      else await createStatusReport(projectId, body);
-      await refreshReports(draft.id ? reportPage : 1);
+      const saved = draft.id
+        ? await updateStatusReport(projectId, draft.id, body)
+        : await createStatusReport(projectId, body);
+      const removeImageIds = [...(draft.removeImageIds || [])];
+      const addImages = [...(draft.addImages || [])];
+      const uploaded = [];
+      try {
+        while (removeImageIds.length) {
+          await deleteStatusReportImage(projectId, saved.id, removeImageIds[0]);
+          removeImageIds.shift();
+        }
+        while (addImages.length) {
+          uploaded.push(await uploadStatusReportImage(projectId, saved.id, addImages[0]));
+          addImages.shift();
+        }
+      } catch (err) {
+        await refreshReports(page, { manageBusy: false });
+        setReportError(err.message);
+        const failure = new Error(err.message);
+        failure.savedId = saved.id;
+        failure.remainingRemoveIds = removeImageIds;
+        failure.remainingFiles = addImages;
+        failure.uploaded = uploaded;
+        throw failure;
+      }
+      await refreshReports(page, { manageBusy: false });
+      return saved;
     } catch (err) {
-      setReportError(err.message);
+      if (!err.savedId) setReportError(err.message);
       throw err;
+    } finally {
+      setReportBusy(false);
     }
   }
 
@@ -863,6 +893,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
       </FoldSection>
 
       <ProjectReports
+        projectId={projectId}
         reports={reports}
         latestReport={latestReport}
         total={reportTotal}

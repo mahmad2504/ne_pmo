@@ -1,5 +1,7 @@
+from uuid import uuid4
+
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.clock import as_utc, utcnow
 from app.errors import AppError
@@ -12,10 +14,19 @@ from app.models import (
     ProjectResource,
     ProjectSection,
     ProjectStatusReport,
+    ProjectStatusReportImage,
     ProjectTag,
     Resource,
     ResourceCompany,
     Tag,
+)
+from app.report_images import (
+    MAX_IMAGES_PER_REPORT,
+    clean_filename,
+    path_for_key,
+    read_upload,
+    sniff_image,
+    store_image,
 )
 from app.roles import ProjectRole
 from app.schemas import (
@@ -689,12 +700,22 @@ def delete_contribution(db: Session, project_id: int, contribution_id: int) -> d
     return _payload(db, project)
 
 
+def _image_dict(image: ProjectStatusReportImage) -> dict:
+    return {
+        "id": image.id,
+        "filename": image.filename,
+        "content_type": image.content_type,
+        "size": image.size,
+    }
+
+
 def _report_dict(report: ProjectStatusReport) -> dict:
     return {
         "id": report.id,
         "project_id": report.project_id,
         "body": report.body,
         "flag": report.flag,
+        "images": [_image_dict(image) for image in report.images],
         "created_at": report.created_at,
         "updated_at": report.updated_at,
     }
@@ -706,6 +727,7 @@ def list_status_reports(db: Session, project_id: int, limit: int | None, offset:
         db.scalars(
             select(ProjectStatusReport)
             .where(ProjectStatusReport.project_id == project_id)
+            .options(selectinload(ProjectStatusReport.images))
             .order_by(ProjectStatusReport.created_at.desc(), ProjectStatusReport.id.desc())
         ).all()
     )
@@ -761,4 +783,62 @@ def delete_status_report(db: Session, project_id: int, report_id: int) -> None:
     project, report = _require_report(db, project_id, report_id)
     db.delete(report)
     project.updated_at = utcnow()
+    db.flush()
+
+
+def _require_image(db: Session, project_id: int, report_id: int, image_id: int):
+    project, report = _require_report(db, project_id, report_id)
+    image = db.get(ProjectStatusReportImage, image_id)
+    if image is None or image.report_id != report.id:
+        raise AppError(404, "Image not found")
+    return project, report, image
+
+
+def add_status_report_image(db: Session, project_id: int, report_id: int, upload) -> dict:
+    project, report = _require_report(db, project_id, report_id)
+    data = read_upload(upload)
+    content_type = sniff_image(data)
+    count = db.scalar(
+        select(func.count())
+        .select_from(ProjectStatusReportImage)
+        .where(ProjectStatusReportImage.report_id == report.id)
+    )
+    if count is not None and int(count) >= MAX_IMAGES_PER_REPORT:
+        raise AppError(422, "A report can have at most 8 images")
+    now = utcnow()
+    image = ProjectStatusReportImage(
+        report_id=report.id,
+        filename=clean_filename(getattr(upload, "filename", None)),
+        content_type=content_type,
+        size=len(data),
+        storage_key=f"pending-{uuid4().hex}",
+        created_at=now,
+    )
+    db.add(image)
+    db.flush()
+    image.storage_key = store_image(project.id, image.id, content_type, data)
+    report.updated_at = now
+    project.updated_at = now
+    db.flush()
+    return _image_dict(image)
+
+
+def read_status_report_image(db: Session, project_id: int, report_id: int, image_id: int) -> dict:
+    _project, _report, image = _require_image(db, project_id, report_id, image_id)
+    path = path_for_key(image.storage_key)
+    if path is None or not path.is_file():
+        raise AppError(404, "Image not found")
+    return {
+        "data": path.read_bytes(),
+        "content_type": image.content_type,
+        "filename": image.filename,
+    }
+
+
+def delete_status_report_image(db: Session, project_id: int, report_id: int, image_id: int) -> None:
+    project, report, image = _require_image(db, project_id, report_id, image_id)
+    db.delete(image)
+    now = utcnow()
+    report.updated_at = now
+    project.updated_at = now
     db.flush()

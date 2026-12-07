@@ -1,4 +1,11 @@
+import base64
+
 from tests.conftest import create_company, create_department, create_person, create_project
+
+_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
+_MAX_IMAGE_BYTES = 4 * 1024 * 1024
 
 
 def _label(client, name="Hot", title="Hot item"):
@@ -284,3 +291,93 @@ def test_external_link(client):
 
     rejected = client.patch(f"/api/projects/{project['id']}", json={"external_url": "javascript:alert(1)"})
     assert rejected.status_code == 422
+
+
+def _report(client, project_id):
+    created = client.post(f"/api/projects/{project_id}/status-reports", json={"body": "Board photo"})
+    assert created.status_code == 201, created.text
+    assert created.json()["images"] == []
+    return created.json()
+
+
+def _upload(client, project_id, report_id, name="board.png", content=_PNG):
+    return client.post(
+        f"/api/projects/{project_id}/status-reports/{report_id}/images",
+        files={"file": (name, content, "image/png")},
+    )
+
+
+def test_status_report_images(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("REPORT_IMAGES_DIR", str(tmp_path))
+    project = create_project(client, name="Nimbus")
+    report = _report(client, project["id"])
+    uploaded = _upload(client, project["id"], report["id"])
+    assert uploaded.status_code == 201, uploaded.text
+    image = uploaded.json()
+    assert image["filename"] == "board.png"
+    assert image["content_type"] == "image/png"
+    assert image["size"] == len(_PNG)
+    assert "storage_key" not in image
+
+    folder = tmp_path / str(project["id"])
+    stored = list(folder.iterdir())
+    assert len(stored) == 1
+    assert stored[0].suffix == ".png"
+    assert stored[0].read_bytes() == _PNG
+    assert stored[0].parent == folder
+
+    fetched = client.get(
+        f"/api/projects/{project['id']}/status-reports/{report['id']}/images/{image['id']}"
+    )
+    assert fetched.status_code == 200
+    assert fetched.content == _PNG
+    assert fetched.headers["content-type"].startswith("image/png")
+
+    listed = client.get(f"/api/projects/{project['id']}/status-reports")
+    assert listed.json()["items"][0]["images"] == [image]
+
+    rejected = _upload(client, project["id"], report["id"], name="notes.txt", content=b"hello")
+    assert rejected.status_code == 422
+    assert list(folder.iterdir()) == stored
+
+    oversized = _upload(client, project["id"], report["id"], name="big.png", content=b"x" * (_MAX_IMAGE_BYTES + 1))
+    assert oversized.status_code == 422
+    assert "4 MB" in oversized.json()["detail"]
+    assert list(folder.iterdir()) == stored
+
+    for _ in range(7):
+        extra = _upload(client, project["id"], report["id"], name="more.png")
+        assert extra.status_code == 201, extra.text
+    ninth = _upload(client, project["id"], report["id"], name="ninth.png")
+    assert ninth.status_code == 422
+    assert "8" in ninth.json()["detail"]
+    assert len(list(folder.iterdir())) == 8
+
+    client.set_roles(["user"])
+    assert client.get(
+        f"/api/projects/{project['id']}/status-reports/{report['id']}/images/{image['id']}"
+    ).content == _PNG
+    assert _upload(client, project["id"], report["id"]).status_code == 403
+    client.set_roles(["admin", "user"])
+
+    removed = stored[0]
+    assert client.delete(
+        f"/api/projects/{project['id']}/status-reports/{report['id']}/images/{image['id']}"
+    ).status_code == 204
+    assert not removed.exists()
+    assert folder.exists()
+
+    assert client.delete(f"/api/projects/{project['id']}/status-reports/{report['id']}").status_code == 204
+    assert not folder.exists()
+
+
+def test_deleting_project_removes_report_images(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("REPORT_IMAGES_DIR", str(tmp_path))
+    project = create_project(client, name="Nimbus")
+    report = _report(client, project["id"])
+    uploaded = _upload(client, project["id"], report["id"])
+    assert uploaded.status_code == 201, uploaded.text
+    folder = tmp_path / str(project["id"])
+    assert folder.is_dir()
+    assert client.delete(f"/api/projects/{project['id']}").status_code == 204
+    assert not folder.exists()

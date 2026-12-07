@@ -51,6 +51,9 @@ services:
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/logic-silicon/protocol/openid-connect/certs
       KEYCLOAK_AUDIENCE: backend-api
       KEYCLOAK_AUTHORIZED_PARTY: react-app
+      REPORT_IMAGES_DIR: /app/data/report-images
+    volumes:
+      - ./data/report-images:/app/data/report-images
     ports:
       - "8001:8000"
     depends_on:
