@@ -14,6 +14,8 @@ import {
   listProjectSections,
   listProjects,
   listTags,
+  moveAllSection,
+  moveProjectSection,
   setAllSection,
   setProjectSection,
   updateProjectSection,
@@ -99,6 +101,22 @@ function DragHandle({ name, onDragStart, onDragEnd }) {
   );
 }
 
+function SectionArrow({ direction }) {
+  const up = direction === 'up';
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        d={up ? 'M6 14.5 12 8.5l6 6' : 'M6 9.5 12 15.5l6-6'}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function SectionGroup({
   section,
   title,
@@ -110,6 +128,10 @@ function SectionGroup({
   onDrop,
   onRename,
   onDelete,
+  canMoveUp,
+  canMoveDown,
+  onMoveUp,
+  onMoveDown,
   renderProject,
 }) {
   return (
@@ -122,13 +144,30 @@ function SectionGroup({
         onDrop={onDrop}
         onRename={canEdit && section ? onRename : null}
         onDelete={canEdit && section ? onDelete : null}
+        canMoveUp={canMoveUp}
+        canMoveDown={canMoveDown}
+        onMoveUp={canEdit && section ? onMoveUp : null}
+        onMoveDown={canEdit && section ? onMoveDown : null}
       />
       {rows.map((row) => renderProject(row))}
     </>
   );
 }
 
-function SectionBand({ title, columnCount, dropOver, onDragOver, onDrop, onRename, onDelete }) {
+function SectionBand({
+  title,
+  columnCount,
+  dropOver,
+  onDragOver,
+  onDrop,
+  onRename,
+  onDelete,
+  canMoveUp,
+  canMoveDown,
+  onMoveUp,
+  onMoveDown,
+}) {
+  const showActions = onRename || onDelete || onMoveUp || onMoveDown;
   return (
     <tr
       className={dropOver ? 'section-band section-band--over' : 'section-band'}
@@ -138,8 +177,32 @@ function SectionBand({ title, columnCount, dropOver, onDragOver, onDrop, onRenam
       <th className="section-band" colSpan={columnCount} scope="rowgroup">
         <div className="section-band__bar">
           <span className="section-band__name">{title}</span>
-          {onRename || onDelete ? (
+          {showActions ? (
             <span className="section-band__actions">
+              {onMoveUp ? (
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--icon"
+                  aria-label={`Move ${title} up`}
+                  title="Move up"
+                  disabled={!canMoveUp}
+                  onClick={onMoveUp}
+                >
+                  <SectionArrow direction="up" />
+                </button>
+              ) : null}
+              {onMoveDown ? (
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--icon"
+                  aria-label={`Move ${title} down`}
+                  title="Move down"
+                  disabled={!canMoveDown}
+                  onClick={onMoveDown}
+                >
+                  <SectionArrow direction="down" />
+                </button>
+              ) : null}
               {onRename ? (
                 <button type="button" className="btn btn--ghost btn--sm" onClick={onRename}>Rename</button>
               ) : null}
@@ -254,12 +317,109 @@ function LabelPicker({ labels, selectedNames, onToggle }) {
   );
 }
 
-function ProjectRow({ row, canEdit, canArrange, labelFor, onOpen, onOpenUsers, onArchive, onSelectGroup, onDragStart, onDragEnd }) {
+function SectionMenu({ menu, sections, onPick, onClose }) {
+  const panelRef = useRef(null);
+  const [pos, setPos] = useState({ x: menu.x, y: menu.y });
+
+  useEffect(() => {
+    const node = panelRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    const pad = 8;
+    const x = menu.x + rect.width > window.innerWidth - pad
+      ? Math.max(pad, window.innerWidth - rect.width - pad)
+      : menu.x;
+    const y = menu.y + rect.height > window.innerHeight - pad
+      ? Math.max(pad, window.innerHeight - rect.height - pad)
+      : menu.y;
+    setPos({ x, y });
+  }, [menu.x, menu.y, sections]);
+
+  useEffect(() => {
+    function onKey(event) {
+      if (event.key === 'Escape') onClose();
+    }
+    function onPointer(event) {
+      if (panelRef.current && !panelRef.current.contains(event.target)) onClose();
+    }
+    function onScroll() {
+      onClose();
+    }
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onPointer);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onPointer);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [onClose]);
+
+  function item(sectionId, label) {
+    const current = (menu.sectionId ?? null) === sectionId;
+    return (
+      <button
+        key={sectionId ?? 'none'}
+        type="button"
+        role="menuitemradio"
+        aria-checked={current}
+        className={current ? 'section-menu__item section-menu__item--current' : 'section-menu__item'}
+        onClick={() => onPick(sectionId)}
+      >
+        <span className="section-menu__mark" aria-hidden="true">{current ? '✓' : ''}</span>
+        {label}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      ref={panelRef}
+      className="section-menu"
+      role="menu"
+      aria-label={`Section for ${menu.name}`}
+      style={{ left: pos.x, top: pos.y }}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      {item(null, 'Not in a section')}
+      {sections.map((section) => item(section.id, section.name))}
+    </div>
+  );
+}
+
+function ProjectRow({
+  row,
+  canEdit,
+  canArrange,
+  canPickSection,
+  sectionId,
+  onOpenMenu,
+  labelFor,
+  onOpen,
+  onOpenUsers,
+  onArchive,
+  onSelectGroup,
+  onDragStart,
+  onDragEnd,
+}) {
   const noPmo = !row.reports_with_pmo;
   const reportStatus = noPmo ? '' : pmoReportStatus(row);
   const rowClass = noPmo ? 'project-row--no-pmo' : (reportStatus ? `project-row--report-${reportStatus}` : undefined);
+
+  function onContextMenu(event) {
+    if (!canPickSection) return;
+    event.preventDefault();
+    onOpenMenu({
+      projectId: row.id,
+      name: row.name,
+      sectionId,
+      x: event.clientX,
+      y: event.clientY,
+    });
+  }
+
   return (
-    <tr className={rowClass}>
+    <tr className={rowClass} onContextMenu={onContextMenu}>
       {canArrange ? (
         <td className="drag-col">
           <DragHandle
@@ -358,6 +518,7 @@ export default function ProjectsPage({
   const [sectionFormError, setSectionFormError] = useState('');
   const [draggingId, setDraggingId] = useState(null);
   const [dropKey, setDropKey] = useState(null);
+  const [sectionMenu, setSectionMenu] = useState(null);
   const [loading, setLoading] = useState(true);
   const [usersProject, setUsersProject] = useState(null);
   const [person, setPerson] = useState(null);
@@ -368,10 +529,15 @@ export default function ProjectsPage({
   const viewClosingRef = useRef(false);
   const sectionDialogRef = useRef(null);
   const sectionClosingRef = useRef(false);
+  const sectionMoveRef = useRef(false);
   const seenFilters = useRef({ q: '', group: undefined, resourceId: undefined });
   const openGroupId = group && /^\d+$/.test(group) ? Number(group) : null;
   const openGroup = groups.find((item) => item.id === openGroupId) || null;
   const allMode = !resourceId && !group;
+
+  useEffect(() => {
+    setSectionMenu(null);
+  }, [openGroupId, allMode]);
   const showSets = viewSets.length > 0 && !resourceId;
   const visibleGroups = !showSets || setId === 'all'
     ? groups
@@ -603,6 +769,31 @@ export default function ProjectsPage({
     }
   }
 
+  async function onMoveSection(section, direction) {
+    if (sectionMoveRef.current || (!openGroupId && !allMode)) return;
+    const index = sections.findIndex((item) => item.id === section.id);
+    const target = direction === 'up' ? index - 1 : index + 1;
+    if (index < 0 || target < 0 || target >= sections.length) return;
+    const previous = sections;
+    const next = sections.slice();
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    sectionMoveRef.current = true;
+    setError('');
+    setSections(next.map((item, position) => ({ ...item, position })));
+    try {
+      const saved = openGroupId
+        ? await moveProjectSection(openGroupId, section.id, direction)
+        : await moveAllSection(section.id, direction);
+      setSections(saved);
+    } catch (err) {
+      setSections(previous);
+      setError(err.message);
+    } finally {
+      sectionMoveRef.current = false;
+    }
+  }
+
   async function onDeleteSection(section) {
     if (!openGroupId && !allMode) return;
     const kept = openGroupId ? 'this view' : 'this list';
@@ -638,11 +829,7 @@ export default function ProjectsPage({
     setDropKey((current) => (current === key ? current : key));
   }
 
-  async function onDropProject(event, sectionId) {
-    event.preventDefault();
-    const projectId = draggingId;
-    setDropKey(null);
-    setDraggingId(null);
+  async function moveProjectToSection(projectId, sectionId) {
     if ((!openGroupId && !allMode) || projectId == null) return;
     const row = rows.find((item) => item.id === projectId);
     if (!row) return;
@@ -662,6 +849,21 @@ export default function ProjectsPage({
       setRows(previous);
       setError(err.message);
     }
+  }
+
+  async function onDropProject(event, sectionId) {
+    event.preventDefault();
+    const projectId = draggingId;
+    setDropKey(null);
+    setDraggingId(null);
+    await moveProjectToSection(projectId, sectionId);
+  }
+
+  function onPickSection(sectionId) {
+    const menu = sectionMenu;
+    setSectionMenu(null);
+    if (!menu || (menu.sectionId ?? null) === sectionId) return;
+    moveProjectToSection(menu.projectId, sectionId);
   }
 
   function onViewDialogCancel(event) {
@@ -787,6 +989,8 @@ export default function ProjectsPage({
 
   const grouped = Boolean((openGroupId || allMode) && sections.length > 0);
   const canArrange = Boolean(canEdit && grouped && !appliedQ);
+  const canReorderSections = Boolean(canEdit && grouped && !appliedQ && sections.length > 1);
+  const canPickSection = Boolean(canEdit && grouped);
   const knownSectionIds = new Set(sections.map((item) => item.id));
   const looseRows = grouped
     ? rows.filter((row) => placedSectionId(row, openGroupId, knownSectionIds) == null)
@@ -807,6 +1011,9 @@ export default function ProjectsPage({
         row={row}
         canEdit={canEdit}
         canArrange={canArrange}
+        canPickSection={canPickSection}
+        sectionId={placedSectionId(row, openGroupId, knownSectionIds)}
+        onOpenMenu={setSectionMenu}
         labelFor={labelFor}
         onOpen={onOpenProject}
         onOpenUsers={openUsers}
@@ -1036,7 +1243,7 @@ export default function ProjectsPage({
           <tbody>
             {grouped ? (
               <>
-                {visibleSections.map((section) => (
+                {visibleSections.map((section, index) => (
                   <SectionGroup
                     key={section.id}
                     section={section}
@@ -1048,6 +1255,10 @@ export default function ProjectsPage({
                     onDrop={(event) => onDropProject(event, section.id)}
                     onRename={() => openSectionForm(section)}
                     onDelete={() => onDeleteSection(section)}
+                    canMoveUp={canReorderSections && index > 0}
+                    canMoveDown={canReorderSections && index < visibleSections.length - 1}
+                    onMoveUp={canReorderSections ? () => onMoveSection(section, 'up') : null}
+                    onMoveDown={canReorderSections ? () => onMoveSection(section, 'down') : null}
                     renderProject={renderProject}
                   />
                 ))}
@@ -1080,6 +1291,14 @@ export default function ProjectsPage({
                 : row
             )));
           }}
+        />
+      ) : null}
+      {sectionMenu ? (
+        <SectionMenu
+          menu={sectionMenu}
+          sections={sections}
+          onPick={onPickSection}
+          onClose={() => setSectionMenu(null)}
         />
       ) : null}
     </>

@@ -128,14 +128,32 @@ def _section_payload(row: ProjectGroupSection) -> dict:
     }
 
 
+def _ordered_sections(db: Session, group_id: int) -> list[ProjectGroupSection]:
+    return list(
+        db.scalars(
+            select(ProjectGroupSection)
+            .where(ProjectGroupSection.group_id == group_id)
+            .order_by(ProjectGroupSection.position, func.lower(ProjectGroupSection.name), ProjectGroupSection.id)
+        ).all()
+    )
+
+
 def list_sections(db: Session, group_id: int) -> list[dict]:
     _require(db, group_id)
-    rows = db.scalars(
-        select(ProjectGroupSection)
-        .where(ProjectGroupSection.group_id == group_id)
-        .order_by(ProjectGroupSection.position, func.lower(ProjectGroupSection.name), ProjectGroupSection.id)
-    ).all()
-    return [_section_payload(row) for row in rows]
+    return [_section_payload(row) for row in _ordered_sections(db, group_id)]
+
+
+def move_section(db: Session, group_id: int, section_id: int, direction: str) -> list[dict]:
+    row = _require_section(db, group_id, section_id)
+    rows = _ordered_sections(db, group_id)
+    index = next(i for i, item in enumerate(rows) if item.id == row.id)
+    target = index - 1 if direction == "up" else index + 1
+    if 0 <= target < len(rows):
+        rows[index], rows[target] = rows[target], rows[index]
+    for position, item in enumerate(rows):
+        item.position = position
+    db.flush()
+    return [_section_payload(item) for item in rows]
 
 
 def create_section(db: Session, group_id: int, body: ProjectGroupSectionCreate) -> dict:

@@ -7,6 +7,16 @@ from app.models import ProjectSection
 from app.schemas import ProjectGroupSectionCreate, ProjectGroupSectionPatch
 
 
+def _ordered(db: Session) -> list[ProjectSection]:
+    return list(
+        db.scalars(
+            select(ProjectSection).order_by(
+                ProjectSection.position, func.lower(ProjectSection.name), ProjectSection.id
+            )
+        ).all()
+    )
+
+
 def _require(db: Session, section_id: int) -> ProjectSection:
     row = db.get(ProjectSection, section_id)
     if row is None:
@@ -26,10 +36,20 @@ def _payload(row: ProjectSection) -> dict:
 
 
 def list_sections(db: Session) -> list[dict]:
-    rows = db.scalars(
-        select(ProjectSection).order_by(ProjectSection.position, func.lower(ProjectSection.name), ProjectSection.id)
-    ).all()
-    return [_payload(row) for row in rows]
+    return [_payload(row) for row in _ordered(db)]
+
+
+def move_section(db: Session, section_id: int, direction: str) -> list[dict]:
+    row = _require(db, section_id)
+    rows = _ordered(db)
+    index = next(i for i, item in enumerate(rows) if item.id == row.id)
+    target = index - 1 if direction == "up" else index + 1
+    if 0 <= target < len(rows):
+        rows[index], rows[target] = rows[target], rows[index]
+    for position, item in enumerate(rows):
+        item.position = position
+    db.flush()
+    return [_payload(item) for item in rows]
 
 
 def create_section(db: Session, body: ProjectGroupSectionCreate) -> dict:

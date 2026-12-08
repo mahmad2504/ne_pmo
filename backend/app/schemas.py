@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 from pydantic.functional_serializers import PlainSerializer
@@ -513,6 +513,10 @@ class ProjectGroupSectionPatch(APIModel):
         if "name" in self.model_fields_set and not self.name:
             raise ValueError("Name is required")
         return self
+
+
+class SectionMove(APIModel):
+    direction: Literal["up", "down"]
 
 
 class ProjectGroupSectionOut(APIModel):

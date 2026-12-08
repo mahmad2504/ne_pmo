@@ -532,6 +532,81 @@ def test_all_sections_are_separate_from_view_sections(client):
     ).status_code == 403
 
 
+def test_sections_can_move_up_and_down(client):
+    chips = client.post("/api/project-groups", json={"name": "Chips"}).json()
+    radio = client.post("/api/project-groups", json={"name": "Radio"}).json()
+    bringup = client.post(f"/api/project-groups/{chips['id']}/sections", json={"name": "Bring-up"}).json()
+    tapeout = client.post(f"/api/project-groups/{chips['id']}/sections", json={"name": "Tapeout"}).json()
+    hold = client.post(f"/api/project-groups/{chips['id']}/sections", json={"name": "Hold"}).json()
+    client.post(f"/api/project-groups/{radio['id']}/sections", json={"name": "Bring-up"})
+
+    up = client.post(
+        f"/api/project-groups/{chips['id']}/sections/{hold['id']}/move",
+        json={"direction": "up"},
+    )
+    assert up.status_code == 200, up.text
+    assert [row["name"] for row in up.json()] == ["Bring-up", "Hold", "Tapeout"]
+    assert [row["position"] for row in up.json()] == [0, 1, 2]
+
+    down = client.post(
+        f"/api/project-groups/{chips['id']}/sections/{bringup['id']}/move",
+        json={"direction": "down"},
+    )
+    assert down.status_code == 200, down.text
+    assert [row["name"] for row in down.json()] == ["Hold", "Bring-up", "Tapeout"]
+
+    edge = client.post(
+        f"/api/project-groups/{chips['id']}/sections/{hold['id']}/move",
+        json={"direction": "up"},
+    )
+    assert edge.status_code == 200, edge.text
+    assert [row["name"] for row in edge.json()] == ["Hold", "Bring-up", "Tapeout"]
+    listed = client.get(f"/api/project-groups/{chips['id']}/sections")
+    assert [row["name"] for row in listed.json()] == ["Hold", "Bring-up", "Tapeout"]
+
+    assert client.post(
+        f"/api/project-groups/{chips['id']}/sections/{tapeout['id']}/move",
+        json={"direction": "sideways"},
+    ).status_code == 422
+    assert client.post(
+        f"/api/project-groups/{chips['id']}/sections/9999/move",
+        json={"direction": "up"},
+    ).status_code == 404
+    assert client.post(
+        f"/api/project-groups/{radio['id']}/sections/{tapeout['id']}/move",
+        json={"direction": "down"},
+    ).status_code == 404
+    assert [row["name"] for row in client.get(f"/api/project-groups/{radio['id']}/sections").json()] == ["Bring-up"]
+
+    client.set_roles(["user"])
+    assert client.post(
+        f"/api/project-groups/{chips['id']}/sections/{hold['id']}/move",
+        json={"direction": "down"},
+    ).status_code == 403
+
+
+def test_all_sections_can_move_up_and_down(client):
+    first = client.post("/api/project-sections", json={"name": "Bring-up"}).json()
+    client.post("/api/project-sections", json={"name": "Hold"})
+    third = client.post("/api/project-sections", json={"name": "Tapeout"}).json()
+
+    moved = client.post(f"/api/project-sections/{third['id']}/move", json={"direction": "up"})
+    assert moved.status_code == 200, moved.text
+    assert [row["name"] for row in moved.json()] == ["Bring-up", "Tapeout", "Hold"]
+    assert [row["name"] for row in client.get("/api/project-sections").json()] == ["Bring-up", "Tapeout", "Hold"]
+
+    assert client.post(
+        f"/api/project-sections/9999/move",
+        json={"direction": "down"},
+    ).status_code == 404
+
+    client.set_roles(["user"])
+    assert client.post(
+        f"/api/project-sections/{first['id']}/move",
+        json={"direction": "down"},
+    ).status_code == 403
+
+
 def test_views_can_be_assigned_to_a_named_group(client):
     companies = client.post("/api/view-sets", json={"name": "  Companies  "})
     assert companies.status_code == 201, companies.text

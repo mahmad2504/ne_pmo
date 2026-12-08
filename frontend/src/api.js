@@ -124,10 +124,18 @@ export const listProjectSections = (groupId) => api(`/api/project-groups/${group
 export const createProjectSection = (groupId, body) => api(`/api/project-groups/${groupId}/sections`, { method: 'POST', body: JSON.stringify(body) });
 export const updateProjectSection = (groupId, sectionId, body) => api(`/api/project-groups/${groupId}/sections/${sectionId}`, { method: 'PATCH', body: JSON.stringify(body) });
 export const deleteProjectSection = (groupId, sectionId) => api(`/api/project-groups/${groupId}/sections/${sectionId}`, { method: 'DELETE' });
+export const moveProjectSection = (groupId, sectionId, direction) => api(
+  `/api/project-groups/${groupId}/sections/${sectionId}/move`,
+  { method: 'POST', body: JSON.stringify({ direction }) },
+);
 export const listAllSections = () => api('/api/project-sections');
 export const createAllSection = (body) => api('/api/project-sections', { method: 'POST', body: JSON.stringify(body) });
 export const updateAllSection = (id, body) => api(`/api/project-sections/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 export const deleteAllSection = (id) => api(`/api/project-sections/${id}`, { method: 'DELETE' });
+export const moveAllSection = (id, direction) => api(
+  `/api/project-sections/${id}/move`,
+  { method: 'POST', body: JSON.stringify({ direction }) },
+);
 export const setAllSection = (projectId, sectionId) => api(
   `/api/projects/${projectId}/section`,
   { method: 'PATCH', body: JSON.stringify({ section_id: sectionId }) },

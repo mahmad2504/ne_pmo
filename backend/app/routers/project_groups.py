@@ -11,6 +11,7 @@ from app.schemas import (
     ProjectGroupSectionCreate,
     ProjectGroupSectionOut,
     ProjectGroupSectionPatch,
+    SectionMove,
 )
 from app.services import project_groups as service
 
@@ -78,6 +79,20 @@ def patch_section(
     db: Session = Depends(get_db, scope="function"),
 ):
     return service.patch_section(db, group_id, section_id, body)
+
+
+@router.post(
+    "/{group_id}/sections/{section_id}/move",
+    response_model=list[ProjectGroupSectionOut],
+    dependencies=[Depends(require_admin)],
+)
+def move_section(
+    group_id: int,
+    section_id: int,
+    body: SectionMove,
+    db: Session = Depends(get_db, scope="function"),
+):
+    return service.move_section(db, group_id, section_id, body.direction)
 
 
 @router.delete(
