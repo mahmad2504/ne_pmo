@@ -35,6 +35,7 @@ def list_projects(
     archived: bool = False,
     tag_id: int | None = None,
     resource_id: int | None = None,
+    view_set_id: int | None = None,
     db: Session = Depends(get_db, scope="function"),
 ):
     return service.list_projects(
@@ -45,6 +46,7 @@ def list_projects(
         archived=archived,
         tag_id=tag_id,
         resource_id=resource_id,
+        view_set_id=view_set_id,
     )
 
 

@@ -96,6 +96,7 @@ export const listProjects = (q, params = {}) => {
   if (params.archived) query.set('archived', 'true');
   if (params.tagId) query.set('tag_id', String(params.tagId));
   if (params.resourceId) query.set('resource_id', String(params.resourceId));
+  if (params.viewSetId) query.set('view_set_id', String(params.viewSetId));
   const suffix = query.toString();
   return api(`/api/projects${suffix ? `?${suffix}` : ''}`);
 };

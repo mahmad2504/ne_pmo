@@ -652,3 +652,27 @@ def test_views_can_be_assigned_to_a_named_group(client):
     assert client.post("/api/view-sets", json={"name": "Nope"}).status_code == 403
     assert client.patch(f"/api/view-sets/{teams_id}", json={"name": "Other"}).status_code == 403
     assert client.delete(f"/api/view-sets/{teams_id}").status_code == 403
+
+
+def test_project_list_filters_by_view_set(client):
+    companies = client.post("/api/view-sets", json={"name": "Companies"}).json()
+    teams = client.post("/api/view-sets", json={"name": "Teams"}).json()
+    altera = client.post(
+        "/api/project-groups",
+        json={"name": "Altera", "view_set_id": companies["id"]},
+    ).json()
+    radio = client.post(
+        "/api/project-groups",
+        json={"name": "Radio", "view_set_id": teams["id"]},
+    ).json()
+    create_project(client, name="In group", group_ids=[altera["id"]])
+    create_project(client, name="Other group", group_ids=[radio["id"]])
+    create_project(client, name="Loose")
+
+    listed = client.get("/api/projects", params={"view_set_id": companies["id"]})
+    assert listed.status_code == 200, listed.text
+    assert [row["name"] for row in listed.json()] == ["In group"]
+
+    empty = client.post("/api/view-sets", json={"name": "Empty"}).json()
+    assert client.get("/api/projects", params={"view_set_id": empty["id"]}).json() == []
+    assert client.get("/api/projects", params={"view_set_id": 9999}).status_code == 404

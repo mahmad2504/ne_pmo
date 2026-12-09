@@ -401,10 +401,12 @@ function ProjectRow({
   onSelectGroup,
   onDragStart,
   onDragEnd,
+  viewIds = null,
 }) {
   const noPmo = !row.reports_with_pmo;
   const reportStatus = noPmo ? '' : pmoReportStatus(row);
   const rowClass = noPmo ? 'project-row--no-pmo' : (reportStatus ? `project-row--report-${reportStatus}` : undefined);
+  const listedViews = [...(row.groups || [])].filter((item) => !viewIds || viewIds.has(item.id));
 
   function onContextMenu(event) {
     if (!canPickSection) return;
@@ -439,9 +441,9 @@ function ProjectRow({
         {row.description ? <div className="desc-clamp">{row.description}</div> : <span className="muted">—</span>}
       </td>
       <td className="views-cell">
-        {row.groups?.length > 0 ? (
+        {listedViews.length > 0 ? (
           <ul className="label-list">
-            {[...row.groups].sort(compareViews).map((group) => (
+            {[...listedViews].sort(compareViews).map((group) => (
               <li key={group.id}>
                 <button
                   type="button"
@@ -530,10 +532,18 @@ export default function ProjectsPage({
   const sectionDialogRef = useRef(null);
   const sectionClosingRef = useRef(false);
   const sectionMoveRef = useRef(false);
-  const seenFilters = useRef({ q: '', group: undefined, resourceId: undefined });
+  const seenFilters = useRef({ q: '', group: undefined, resourceId: undefined, setId: undefined });
   const openGroupId = group && /^\d+$/.test(group) ? Number(group) : null;
   const openGroup = groups.find((item) => item.id === openGroupId) || null;
-  const allMode = !resourceId && !group;
+  const namedSet = Boolean(!resourceId && setId && setId !== 'all');
+  const allMode = !resourceId && !group && !namedSet;
+  const groupViewIds = namedSet
+    ? new Set(
+      groups
+        .filter((item) => String(item.view_set_id) === String(setId))
+        .map((item) => item.id),
+    )
+    : null;
 
   useEffect(() => {
     setSectionMenu(null);
@@ -564,6 +574,7 @@ export default function ProjectsPage({
     if (resourceId) return { resourceId };
     if (group === 'none') return { ungrouped: true };
     if (openGroupId) return { groupId: openGroupId };
+    if (namedSet) return { viewSetId: Number(setId) };
     return {};
   }
 
@@ -594,16 +605,17 @@ export default function ProjectsPage({
 
   useEffect(() => {
     const previous = seenFilters.current;
-    const first = previous.group === undefined && previous.resourceId === undefined;
+    const first = previous.group === undefined && previous.resourceId === undefined && previous.setId === undefined;
     const groupChanged = previous.group !== group;
     const resourceChanged = previous.resourceId !== resourceId;
-    seenFilters.current = { q, group, resourceId };
-    const delay = first || groupChanged || resourceChanged ? 0 : 300;
+    const setChanged = previous.setId !== setId;
+    seenFilters.current = { q, group, resourceId, setId };
+    const delay = first || groupChanged || resourceChanged || setChanged ? 0 : 300;
     const timer = window.setTimeout(() => {
       refresh(q);
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [q, group, resourceId]);
+  }, [q, group, resourceId, setId]);
 
   useEffect(() => {
     if (!resourceId) {
@@ -985,7 +997,9 @@ export default function ProjectsPage({
         ? 'No projects in this view.'
         : group === 'none'
           ? 'Every project is in a view.'
-          : 'No projects yet.';
+          : namedSet
+            ? 'No projects in this group.'
+            : 'No projects yet.';
 
   const grouped = Boolean((openGroupId || allMode) && sections.length > 0);
   const canArrange = Boolean(canEdit && grouped && !appliedQ);
@@ -1021,6 +1035,7 @@ export default function ProjectsPage({
         onSelectGroup={selectListedView}
         onDragStart={onDragStartProject}
         onDragEnd={onDragEndProject}
+        viewIds={groupViewIds}
       />
     );
   }
@@ -1061,13 +1076,15 @@ export default function ProjectsPage({
         ) : null}
       </header>
       <nav className="view-bar" aria-label="Views">
-        <button
-          type="button"
-          className={!group ? 'view-bar__item view-bar__item--active' : 'view-bar__item'}
-          onClick={() => selectListedView(null)}
-        >
-          All
-        </button>
+        {namedSet ? null : (
+          <button
+            type="button"
+            className={!group ? 'view-bar__item view-bar__item--active' : 'view-bar__item'}
+            onClick={() => selectListedView(null)}
+          >
+            All
+          </button>
+        )}
         {visibleGroups.map((item) => (
           <button
             key={item.id}

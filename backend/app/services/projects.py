@@ -19,6 +19,7 @@ from app.models import (
     Resource,
     ResourceCompany,
     Tag,
+    ViewSet,
 )
 from app.report_images import (
     MAX_IMAGES_PER_REPORT,
@@ -386,11 +387,14 @@ def list_projects(
     archived: bool = False,
     tag_id: int | None = None,
     resource_id: int | None = None,
+    view_set_id: int | None = None,
 ) -> list[dict]:
     if group_id is not None and ungrouped:
         raise AppError(422, "Choose a view or ungrouped projects")
     if group_id is not None and db.get(ProjectGroup, group_id) is None:
         raise AppError(404, "View not found")
+    if view_set_id is not None and db.get(ViewSet, view_set_id) is None:
+        raise AppError(404, "Group not found")
     if tag_id is not None and db.get(Tag, tag_id) is None:
         raise AppError(404, "Label not found")
     if resource_id is not None and db.get(Resource, resource_id) is None:
@@ -408,6 +412,14 @@ def list_projects(
         stmt = stmt.where(
             Project.id.in_(
                 select(ProjectGroupMember.project_id).where(ProjectGroupMember.group_id == group_id)
+            )
+        )
+    if view_set_id is not None:
+        stmt = stmt.where(
+            Project.id.in_(
+                select(ProjectGroupMember.project_id)
+                .join(ProjectGroup, ProjectGroup.id == ProjectGroupMember.group_id)
+                .where(ProjectGroup.view_set_id == view_set_id)
             )
         )
     if ungrouped:
