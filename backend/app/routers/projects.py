@@ -9,6 +9,10 @@ from app.schemas import (
     AssignmentWrite,
     ContributionPatch,
     MoveAssignment,
+    NoteCreate,
+    NoteList,
+    NoteOut,
+    NotePatch,
     ProjectGroupMove,
     ProjectGroupsWrite,
     ProjectSectionWrite,
@@ -16,6 +20,7 @@ from app.schemas import (
     ProjectOut,
     ProjectPatch,
     ProjectWrite,
+    SubProjectWrite,
     StatusReportCreate,
     StatusReportImageOut,
     StatusReportList,
@@ -53,6 +58,23 @@ def list_projects(
 @router.post("", status_code=201, response_model=ProjectOut, dependencies=[Depends(require_admin)])
 def create_project(body: ProjectWrite, response: Response, db: Session = Depends(get_db, scope="function")):
     payload = service.create_project(db, body)
+    response.headers["Location"] = f"/api/projects/{payload['id']}"
+    return payload
+
+
+@router.post(
+    "/{project_id}/sub-projects",
+    status_code=201,
+    response_model=ProjectOut,
+    dependencies=[Depends(require_admin)],
+)
+def create_subproject(
+    project_id: int,
+    body: SubProjectWrite,
+    response: Response,
+    db: Session = Depends(get_db, scope="function"),
+):
+    payload = service.create_subproject(db, project_id, body)
     response.headers["Location"] = f"/api/projects/{payload['id']}"
     return payload
 
@@ -247,6 +269,53 @@ def delete_status_report_image(
     db: Session = Depends(get_db, scope="function"),
 ):
     service.delete_status_report_image(db, project_id, report_id, image_id)
+    return RawResponse(status_code=204)
+
+
+@router.get(
+    "/{project_id}/notes",
+    response_model=NoteList,
+    dependencies=[Depends(require_reader)],
+)
+def list_notes(
+    project_id: int,
+    limit: int | None = Query(default=None, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db, scope="function"),
+):
+    return service.list_notes(db, project_id, limit, offset)
+
+
+@router.post(
+    "/{project_id}/notes",
+    status_code=201,
+    response_model=NoteOut,
+    dependencies=[Depends(require_admin)],
+)
+def create_note(project_id: int, body: NoteCreate, db: Session = Depends(get_db, scope="function")):
+    return service.create_note(db, project_id, body)
+
+
+@router.patch(
+    "/{project_id}/notes/{note_id}",
+    response_model=NoteOut,
+    dependencies=[Depends(require_admin)],
+)
+def patch_note(
+    project_id: int,
+    note_id: int,
+    body: NotePatch,
+    db: Session = Depends(get_db, scope="function"),
+):
+    return service.patch_note(db, project_id, note_id, body)
+
+
+@router.delete(
+    "/{project_id}/notes/{note_id}",
+    dependencies=[Depends(require_admin)],
+)
+def delete_note(project_id: int, note_id: int, db: Session = Depends(get_db, scope="function")):
+    service.delete_note(db, project_id, note_id)
     return RawResponse(status_code=204)
 
 

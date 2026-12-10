@@ -219,7 +219,7 @@ function changeListLevel(root, direction) {
   return changed;
 }
 
-export default function RichTextEditor({ initialValue, onChange, disabled }) {
+export default function RichTextEditor({ initialValue, onChange, disabled, label = 'Report' }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -328,7 +328,7 @@ export default function RichTextEditor({ initialValue, onChange, disabled }) {
         contentEditable={disabled ? 'false' : 'true'}
         role="textbox"
         aria-multiline="true"
-        aria-label="Report"
+        aria-label={label}
         onInput={emit}
         onKeyDown={onKeyDown}
         onPaste={onPaste}

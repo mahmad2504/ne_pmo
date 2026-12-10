@@ -5,8 +5,11 @@ import ChoiceCombobox from '../components/ViewCombobox.jsx';
 import {
   archiveProject,
   assignResource,
+  createNote,
   createStatusReport,
+  createSubProject,
   deleteContribution,
+  deleteNote,
   deleteProject,
   deleteStatusReport,
   deleteStatusReportImage,
@@ -20,6 +23,7 @@ import {
   listProjectGroups,
   listProjectRoles,
   listResources,
+  listNotes,
   listStatusReports,
   listTags,
   moveAssignment,
@@ -28,6 +32,7 @@ import {
   updateAssignment,
   updateContribution,
   updateProject,
+  updateNote,
   updateStatusReport,
   uploadStatusReportImage,
 } from '../api.js';
@@ -35,6 +40,7 @@ import AssignResourceForm from './AssignResourceForm.jsx';
 import ProjectReports from './ProjectReports.jsx';
 import RemoveResourceDialog from './RemoveResourceDialog.jsx';
 import ResourceFormDialog from './ResourceFormDialog.jsx';
+import SubActivityDialog from './SubActivityDialog.jsx';
 
 const REPORT_PAGE_SIZE = 5;
 
@@ -69,6 +75,14 @@ function projectCountLabel(count) {
   return `${count} ${count === 1 ? 'project' : 'projects'}`;
 }
 
+function sortSubActivities(items) {
+  return [...items].sort((left, right) => {
+    const byName = left.name.localeCompare(right.name, undefined, { sensitivity: 'base' });
+    if (byName !== 0) return byName;
+    return left.id - right.id;
+  });
+}
+
 function assignmentRank(row) {
   if (row.resigned) return 3;
   if (row.project_role === 'director') return 0;
@@ -82,7 +96,7 @@ function utcDay(value) {
   return date.toISOString().slice(0, 10);
 }
 
-function FoldSection({ title, count, actionLabel, onAction, empty, isEmpty, defaultOpen = false, children }) {
+function FoldSection({ title, count, summary, actionLabel, onAction, empty, isEmpty, defaultOpen = false, children }) {
   const panelId = useId();
   const [open, setOpen] = useState(defaultOpen);
   const showCount = count != null;
@@ -96,17 +110,20 @@ function FoldSection({ title, count, actionLabel, onAction, empty, isEmpty, defa
   return (
     <div className="subprojects project-fold">
       <div className="subprojects__header">
-        <button
-          type="button"
-          className="subprojects__toggle"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((current) => !current)}
-        >
-          <span className={`subprojects__chevron${open ? ' subprojects__chevron--open' : ''}`} aria-hidden="true" />
-          <span className="subprojects__label">{title}</span>
-          {showCount ? <span className="subprojects__count">{count}</span> : null}
-        </button>
+        <div className="subprojects__heading">
+          <button
+            type="button"
+            className="subprojects__toggle"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen((current) => !current)}
+          >
+            <span className={`subprojects__chevron${open ? ' subprojects__chevron--open' : ''}`} aria-hidden="true" />
+            <span className="subprojects__label">{title}</span>
+            {showCount ? <span className="subprojects__count">{count}</span> : null}
+          </button>
+          {summary ? <span className="subprojects__summary">{summary}</span> : null}
+        </div>
         {actionLabel ? (
           <button type="button" className="btn btn--secondary btn--sm" onClick={runAction}>
             {actionLabel}
@@ -120,7 +137,7 @@ function FoldSection({ title, count, actionLabel, onAction, empty, isEmpty, defa
   );
 }
 
-export default function ProjectPage({ projectId, canEdit, onClose, onOpenProjects, backLabel, registerLeaveGuard }) {
+export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject, onOpenProjects, backLabel, registerLeaveGuard }) {
   const [project, setProject] = useState(null);
   const [form, setForm] = useState(null);
   const [people, setPeople] = useState([]);
@@ -147,14 +164,25 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
   const [reportPage, setReportPage] = useState(1);
   const [reportBusy, setReportBusy] = useState(false);
   const [reportError, setReportError] = useState('');
+  const [notes, setNotes] = useState([]);
+  const [latestNote, setLatestNote] = useState(null);
+  const [noteTotal, setNoteTotal] = useState(0);
+  const [notePage, setNotePage] = useState(1);
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [noteError, setNoteError] = useState('');
+  const [subForm, setSubForm] = useState(null);
+  const [subBusy, setSubBusy] = useState(false);
+  const [subError, setSubError] = useState('');
+  const [editingSub, setEditingSub] = useState(null);
   const [leavePrompt, setLeavePrompt] = useState(null);
   const savedRef = useRef(null);
   const draftRef = useRef(null);
   const reportDirtyRef = useRef(false);
+  const noteDirtyRef = useRef(false);
   const personRequest = useRef(0);
 
   const isDirty = useCallback(() => {
-    if (reportDirtyRef.current) return true;
+    if (reportDirtyRef.current || noteDirtyRef.current) return true;
     if (!savedRef.current || !draftRef.current) return false;
     return JSON.stringify(savedRef.current) !== JSON.stringify(draftRef.current);
   }, []);
@@ -207,6 +235,25 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
     }
   }
 
+  async function refreshNotes(page = notePage, { manageBusy = true } = {}) {
+    if (manageBusy) setNoteBusy(true);
+    setNoteError('');
+    try {
+      const result = await listNotes(projectId, {
+        limit: REPORT_PAGE_SIZE,
+        offset: (page - 1) * REPORT_PAGE_SIZE,
+      });
+      setNotes(result.items ?? []);
+      setLatestNote(result.latest ?? null);
+      setNoteTotal(result.total ?? 0);
+      setNotePage(page);
+    } catch (err) {
+      setNoteError(err.message);
+    } finally {
+      if (manageBusy) setNoteBusy(false);
+    }
+  }
+
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -219,8 +266,9 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
       listProjectGroups(),
       listTags(),
       listStatusReports(projectId, { limit: REPORT_PAGE_SIZE, offset: 0 }),
+      listNotes(projectId, { limit: REPORT_PAGE_SIZE, offset: 0 }),
     ])
-      .then(([next, directory, roleRows, lifecycleRows, groupRows, tagRows, reportPageResult]) => {
+      .then(([next, directory, roleRows, lifecycleRows, groupRows, tagRows, reportPageResult, notePageResult]) => {
         if (!active) return;
         const snap = snapshot(next);
         savedRef.current = snap;
@@ -236,6 +284,11 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
         setLatestReport(reportPageResult.latest ?? null);
         setReportTotal(reportPageResult.total ?? 0);
         setReportPage(1);
+        setNotes(notePageResult.items ?? []);
+        setLatestNote(notePageResult.latest ?? null);
+        setNoteTotal(notePageResult.total ?? 0);
+        setNotePage(1);
+        setNoteError('');
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -250,6 +303,10 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
 
   function roleLabel(code) {
     return roles.find((item) => item.code === code)?.label || code;
+  }
+
+  function statusLabel(code) {
+    return lifecycle.find((item) => item.code === code)?.label || code;
   }
 
   async function savePatch(body) {
@@ -372,8 +429,88 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
     }
   }
 
+  async function onCreateSub(event) {
+    event.preventDefault();
+    if (!subForm?.name.trim()) {
+      setSubError('Name is required');
+      return;
+    }
+    setSubBusy(true);
+    setSubError('');
+    try {
+      const created = await createSubProject(projectId, {
+        name: subForm.name,
+        description: subForm.description,
+        status: subForm.status,
+      });
+      setSubForm(null);
+      setProject((current) => ({
+        ...current,
+        sub_projects: sortSubActivities([
+          ...(current.sub_projects || []),
+          { id: created.id, name: created.name, status: created.status, description: created.description },
+        ]),
+      }));
+    } catch (err) {
+      setSubError(err.message);
+    } finally {
+      setSubBusy(false);
+    }
+  }
+
+  async function onDeleteSub(item) {
+    if (!window.confirm(`Delete sub-activity ${item.name}?`)) return;
+    setError('');
+    try {
+      await deleteProject(item.id);
+      setProject((current) => ({
+        ...current,
+        sub_projects: (current.sub_projects || []).filter((row) => row.id !== item.id),
+      }));
+      setEditingSub((current) => (current?.id === item.id ? null : current));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function onSubSaved(saved) {
+    setProject((current) => ({
+      ...current,
+      sub_projects: sortSubActivities((current.sub_projects || []).map((item) => (
+        item.id === saved.id
+          ? { ...item, name: saved.name, status: saved.status, description: saved.description }
+          : item
+      ))),
+    }));
+    setEditingSub(null);
+  }
+
+  async function onSubStatus(item, status) {
+    if (status === item.status) return;
+    const previous = item.status;
+    setError('');
+    setProject((current) => ({
+      ...current,
+      sub_projects: (current.sub_projects || []).map((row) => (
+        row.id === item.id ? { ...row, status } : row
+      )),
+    }));
+    try {
+      await updateProject(item.id, { status });
+    } catch (err) {
+      setError(err.message);
+      setProject((current) => ({
+        ...current,
+        sub_projects: (current.sub_projects || []).map((row) => (
+          row.id === item.id ? { ...row, status: previous } : row
+        )),
+      }));
+    }
+  }
+
   async function onDelete() {
-    if (!window.confirm(`Delete ${project.name}?`)) return;
+    const label = project.parent_id ? 'sub-activity' : 'project';
+    if (!window.confirm(`Delete ${label} ${project.name}?`)) return;
     setError('');
     try {
       await deleteProject(projectId);
@@ -542,6 +679,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
       body: draft.body,
       created_at: draft.created_at,
       flag: draft.flag,
+      sub_project_id: draft.sub_project_id ?? null,
     };
     const page = draft.id ? reportPage : 1;
     try {
@@ -592,9 +730,49 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
     }
   }
 
+  async function onSaveNote(draft) {
+    setNoteBusy(true);
+    setNoteError('');
+    const body = {
+      body: draft.body,
+      created_at: draft.created_at,
+    };
+    const page = draft.id ? notePage : 1;
+    try {
+      const saved = draft.id
+        ? await updateNote(projectId, draft.id, body)
+        : await createNote(projectId, body);
+      await refreshNotes(page, { manageBusy: false });
+      return saved;
+    } catch (err) {
+      setNoteError(err.message);
+      throw err;
+    } finally {
+      setNoteBusy(false);
+    }
+  }
+
+  async function onDeleteNote(noteId) {
+    setNoteError('');
+    try {
+      await deleteNote(projectId, noteId);
+      const pageCount = Math.max(1, Math.ceil((noteTotal - 1) / REPORT_PAGE_SIZE));
+      await refreshNotes(Math.min(notePage, pageCount));
+    } catch (err) {
+      setNoteError(err.message);
+      throw err;
+    }
+  }
+
   if (loading && !project) return <p className="muted">Loading…</p>;
   if (!project || !form) return <p className="banner" role="alert">{error || 'Project not found'}</p>;
 
+  const isSub = Boolean(project.parent_id);
+  const canEditShared = canEdit && !isSub;
+  const subProjects = project.sub_projects || [];
+  const completedSubs = subProjects.filter((item) => item.status === 'completed').length;
+  const openSubs = subProjects.length - completedSubs;
+  const subSummary = subProjects.length ? `${completedSubs} completed, ${openSubs} not completed` : undefined;
   const assignedIds = new Set(project.assignments.map((row) => row.resource_id));
   const assignedLabelIds = new Set(project.tags.map((tag) => tag.id));
   const availableLabels = labels.filter((item) => !assignedLabelIds.has(item.id));
@@ -619,13 +797,23 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
             {backLabel || (project.archived ? 'Archive' : 'Projects')}
           </button>
           <h1>{project.name}</h1>
+          {isSub ? (
+            <p className="subtitle">
+              Sub-activity of{' '}
+              <button type="button" className="link" onClick={() => onOpenProject?.(project.parent_id)}>
+                {project.parent_name}
+              </button>
+            </p>
+          ) : null}
         </div>
         {canEdit ? (
           <div className="header-actions">
-            {project.status === 'completed' && !project.archived ? (
+            {!isSub && project.status === 'completed' && !project.archived ? (
               <button type="button" className="btn btn--secondary" onClick={onArchive}>Archive</button>
             ) : null}
-            <button type="button" className="btn btn--danger" onClick={onDelete}>Delete project</button>
+            <button type="button" className="btn btn--danger" onClick={onDelete}>
+              {isSub ? 'Delete sub-activity' : 'Delete project'}
+            </button>
           </div>
         ) : null}
       </header>
@@ -633,6 +821,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
       <FoldSection title="Project details" defaultOpen>
       <section className="panel project-details">
         {canEdit ? <p className="muted">Changes save when you leave a field.</p> : null}
+        {isSub ? <p className="muted">People, views, labels, and reporting settings come from {project.parent_name}.</p> : null}
         <div className="project-details__meta">
           <label>
             Name
@@ -651,7 +840,9 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
             Status
             <select className={`status-select status-select--${project.status}`} value={project.status} disabled={!canEdit} onChange={(event) => onStatus(event.target.value)}>
               {lifecycle.map((item) => (
-                <option key={item.code} value={item.code}>{item.label}</option>
+                <option key={item.code} value={item.code} disabled={!isSub && item.code === 'completed' && openSubs > 0}>
+                  {item.label}
+                </option>
               ))}
             </select>
           </label>
@@ -659,7 +850,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
             Report cadence (days)
             <input
               value={form.cadence}
-              disabled={!canEdit}
+              disabled={!canEditShared}
               inputMode="numeric"
               placeholder="None"
               onChange={(event) => {
@@ -674,12 +865,15 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
             <input
               type="checkbox"
               checked={project.reports_with_pmo}
-              disabled={!canEdit}
+              disabled={!canEditShared}
               onChange={(event) => onPmo(event.target.checked)}
             />
             Reporting with PMO
           </label>
         </div>
+        {!isSub && openSubs > 0 ? (
+          <p className="project-details__note">Complete every sub-activity before marking this project completed.</p>
+        ) : null}
         <div className="project-details__fields">
           <label>
             Description
@@ -701,7 +895,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
             <span className="external-link">
               <input
                 value={form.externalUrl}
-                disabled={!canEdit}
+                disabled={!canEditShared}
                 placeholder="https://example.com"
                 onChange={(event) => {
                   const externalUrl = event.target.value;
@@ -729,7 +923,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
             <span className="project-details__caption">Views</span>
             {groups.length === 0 ? <p className="muted">No views yet. Create one from the projects list.</p> : (
               <>
-                {canEdit ? (
+                {canEditShared ? (
                   availableGroups.length > 0 ? (
                     <ChoiceCombobox items={availableGroups} onPick={addPickedView} />
                   ) : <p className="project-details__note">Every view already includes this project.</p>
@@ -739,7 +933,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
                     {project.groups.map((group) => (
                       <li key={group.id} className="label-chip">
                         {group.name}
-                        {canEdit ? (
+                        {canEditShared ? (
                           <button
                             type="button"
                             className="label-chip__remove"
@@ -760,7 +954,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
             <span className="project-details__caption">Labels</span>
             {labels.length === 0 ? <p className="muted">No labels yet. Add them on the Labels page.</p> : (
               <>
-                {canEdit ? (
+                {canEditShared ? (
                   availableLabels.length > 0 ? (
                     <ChoiceCombobox
                       items={availableLabels}
@@ -777,7 +971,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
                     {project.tags.map((tag) => (
                       <li key={tag.id} className="label-chip" title={tag.title}>
                         {tag.name}
-                        {canEdit ? (
+                        {canEditShared ? (
                           <button
                             type="button"
                             className="label-chip__remove"
@@ -798,11 +992,115 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
       </section>
       </FoldSection>
 
+      {isSub ? null : (
+        <FoldSection
+          title="Sub-activities"
+          count={subProjects.length}
+          summary={subSummary}
+          isEmpty={!subForm && subProjects.length === 0}
+          empty="No sub-activities yet."
+          actionLabel={canEdit ? 'Add sub-activity' : undefined}
+          onAction={() => {
+            setSubError('');
+            setSubForm({ name: '', description: '', status: 'assessment' });
+          }}
+        >
+          {subForm ? (
+            <form className="sub-activity-form" onSubmit={onCreateSub}>
+              <label>
+                Name
+                <input
+                  value={subForm.name}
+                  required
+                  onChange={(event) => setSubForm((current) => ({ ...current, name: event.target.value }))}
+                />
+              </label>
+              <label>
+                Description
+                <input
+                  value={subForm.description}
+                  onChange={(event) => setSubForm((current) => ({ ...current, description: event.target.value }))}
+                />
+              </label>
+              <label>
+                Status
+                <select
+                  value={subForm.status}
+                  onChange={(event) => setSubForm((current) => ({ ...current, status: event.target.value }))}
+                >
+                  {lifecycle.map((item) => (
+                    <option key={item.code} value={item.code}>{item.label}</option>
+                  ))}
+                </select>
+              </label>
+              {subError ? <p className="modal__error" role="alert">{subError}</p> : null}
+              <div className="form-actions">
+                <button type="submit" className="btn btn--primary btn--sm" disabled={subBusy}>
+                  {subBusy ? 'Adding…' : 'Add'}
+                </button>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => setSubForm(null)} disabled={subBusy}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : null}
+          {subProjects.length > 0 ? (
+            <table className="data sub-activity-table">
+              <thead>
+                <tr>
+                  <th className="name-col">Name</th>
+                  <th className="desc-cell">Description</th>
+                  <th className="status-col">Status</th>
+                  {canEdit ? <th className="actions-col" /> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {subProjects.map((item) => (
+                  <tr key={item.id}>
+                    <td className="name-col">
+                      <button type="button" className="link" onClick={() => setEditingSub(item)}>{item.name}</button>
+                    </td>
+                    <td className="desc-cell" title={item.description || undefined}>
+                      {item.description ? <div className="desc-clamp">{item.description}</div> : <span className="muted">—</span>}
+                    </td>
+                    <td className="status-col">
+                      {canEdit ? (
+                        <select
+                          className={`status-select status-select--${item.status}`}
+                          aria-label={`Status for ${item.name}`}
+                          value={item.status}
+                          onChange={(event) => onSubStatus(item, event.target.value)}
+                        >
+                          {lifecycle.map((option) => (
+                            <option key={option.code} value={option.code}>{option.label}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className={`status-text status-text--${item.status}`}>{statusLabel(item.status)}</span>
+                      )}
+                    </td>
+                    {canEdit ? (
+                      <td className="actions-col">
+                        <div className="row-actions">
+                          <button type="button" className="btn btn--danger btn--sm" onClick={() => onDeleteSub(item)}>
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+        </FoldSection>
+      )}
+
       <FoldSection
         title="People"
         count={project.assignments.filter((row) => !row.resigned).length}
         isEmpty={project.assignments.length === 0}
-        actionLabel={canEdit ? 'Add person' : undefined}
+        actionLabel={canEditShared ? 'Add person' : undefined}
         onAction={() => { setAssignError(''); setAdding(true); }}
         empty="No one is assigned yet."
       >
@@ -815,7 +1113,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
               <th>Projects</th>
               <th>Utilization</th>
               <th>Project role</th>
-              {canEdit ? <th /> : null}
+              {canEditShared ? <th /> : null}
             </tr>
           </thead>
           <tbody>
@@ -825,7 +1123,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
               <tr key={row.resource_id} className={row.resigned ? 'data-row--resigned' : undefined}>
                 <td>
                   <span className="name-cell">
-                    {canEdit ? (
+                    {canEditShared ? (
                       <button type="button" className="link" onClick={() => openPerson(row)}>
                         {row.name}
                       </button>
@@ -859,7 +1157,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
                   )}
                 </td>
                 <td>
-                  {canEdit && !row.resigned ? (
+                  {canEditShared && !row.resigned ? (
                     <input
                       className="util-input"
                       key={`${row.resource_id}-${row.utilization_percent}`}
@@ -871,7 +1169,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
                   ) : `${row.utilization_percent}%`}
                 </td>
                 <td>
-                  {canEdit && !row.resigned ? (
+                  {canEditShared && !row.resigned ? (
                     <select value={row.project_role} onChange={(event) => onRoleChange(row.resource_id, event.target.value)}>
                       {roles.map((role) => (
                         <option key={role.code} value={role.code}>{role.label}</option>
@@ -879,7 +1177,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
                     </select>
                   ) : roleLabel(row.project_role)}
                 </td>
-                {canEdit ? (
+                {canEditShared ? (
                   <td className="row-actions">
                     <button type="button" className="btn btn--danger btn--sm" onClick={() => { setRemoveError(''); setRemoving(row); }}>
                       Remove
@@ -901,11 +1199,31 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
         pageSize={REPORT_PAGE_SIZE}
         busy={reportBusy}
         error={reportError}
+        subProjects={project.sub_projects || []}
+        defaultSubProjectId={isSub ? project.id : null}
         onSave={canEdit ? onSaveReport : undefined}
         onDelete={canEdit ? onDeleteReport : undefined}
         onPageChange={(page) => refreshReports(page)}
         onDirtyChange={(dirty) => {
           reportDirtyRef.current = Boolean(dirty);
+        }}
+      />
+
+      <ProjectReports
+        variant="note"
+        projectId={projectId}
+        reports={notes}
+        latestReport={latestNote}
+        total={noteTotal}
+        page={notePage}
+        pageSize={REPORT_PAGE_SIZE}
+        busy={noteBusy}
+        error={noteError}
+        onSave={canEdit ? onSaveNote : undefined}
+        onDelete={canEdit ? onDeleteNote : undefined}
+        onPageChange={(page) => refreshNotes(page)}
+        onDirtyChange={(dirty) => {
+          noteDirtyRef.current = Boolean(dirty);
         }}
       />
 
@@ -929,7 +1247,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
                 </span>
                 {item.highlights ? <p className="muted">{item.highlights}</p> : null}
               </div>
-              {canEdit ? (
+              {canEditShared ? (
                 <div className="row-actions">
                   <button type="button" className="btn btn--secondary btn--sm" onClick={() => { setContributionError(''); setEditingContribution(item); }}>
                     Edit
@@ -976,6 +1294,16 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
           error={removeError}
           onCancel={() => { if (!removeBusy) setRemoving(null); }}
           onConfirm={onRemoveConfirm}
+        />
+      ) : null}
+      {editingSub ? (
+        <SubActivityDialog
+          key={editingSub.id}
+          activity={editingSub}
+          lifecycle={lifecycle}
+          canEdit={canEdit}
+          onClose={() => setEditingSub(null)}
+          onSaved={onSubSaved}
         />
       ) : null}
       {editingContribution ? (

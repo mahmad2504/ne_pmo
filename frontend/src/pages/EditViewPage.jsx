@@ -149,7 +149,7 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
           <h2 className="section-title">Projects</h2>
           {projects.length === 0 ? <p className="muted">No projects yet.</p> : (
             <div className="check-list check-list--stack">
-              {projects.map((project) => (
+              {projects.filter((project) => !project.parent_id).map((project) => (
                 <label key={project.id}>
                   <input
                     type="checkbox"

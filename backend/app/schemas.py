@@ -676,6 +676,22 @@ class TagRef(APIModel):
     description: str | None = None
 
 
+class SubProjectWrite(APIModel):
+    name: str = Field(max_length=255)
+    description: str | None = None
+    status: Lifecycle = Lifecycle.assessment
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def name_clean(cls, value):
+        return _clean_name(value, required=True)
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def description_clean(cls, value):
+        return blank_to_none(value)
+
+
 class ProjectWrite(APIModel):
     name: str = Field(max_length=255)
     description: str | None = None
@@ -837,6 +853,13 @@ class ContributionOut(APIModel):
     highlights: str | None
 
 
+class SubProjectSummary(APIModel):
+    id: int
+    name: str
+    status: str
+    description: str | None = None
+
+
 class ProjectListItem(APIModel):
     id: int
     name: str
@@ -854,6 +877,9 @@ class ProjectListItem(APIModel):
     groups: list[ProjectGroupRef]
     section_id: int | None = None
     section_name: str | None = None
+    parent_id: int | None = None
+    parent_name: str | None = None
+    sub_activity_count: int = 0
     created_at: Utc
     updated_at: Utc
 
@@ -861,6 +887,7 @@ class ProjectListItem(APIModel):
 class ProjectOut(ProjectListItem):
     assignments: list[ProjectAssignment]
     contributions: list[ContributionOut]
+    sub_projects: list[SubProjectSummary] = Field(default_factory=list)
 
 
 def _clean_report_flag(value):
@@ -876,6 +903,7 @@ class StatusReportCreate(APIModel):
     body: str
     created_at: datetime | None = None
     flag: ReportFlag | None = None
+    sub_project_id: int | None = None
 
     @field_validator("body", mode="before")
     @classmethod
@@ -892,6 +920,7 @@ class StatusReportPatch(APIModel):
     body: str
     created_at: datetime | None = None
     flag: ReportFlag | None = None
+    sub_project_id: int | None = None
 
     @field_validator("body", mode="before")
     @classmethod
@@ -916,6 +945,8 @@ class StatusReportOut(APIModel):
     project_id: int
     body: str
     flag: str | None
+    sub_project_id: int | None = None
+    sub_project_name: str | None = None
     images: list[StatusReportImageOut] = Field(default_factory=list)
     created_at: Utc
     updated_at: Utc
@@ -926,6 +957,41 @@ class StatusReportList(APIModel):
     total: int
     latest_report_at: UtcOpt = None
     latest: StatusReportOut | None = None
+
+
+class NoteCreate(APIModel):
+    body: str
+    created_at: datetime | None = None
+
+    @field_validator("body", mode="before")
+    @classmethod
+    def body_clean(cls, value):
+        return clean_report_body(value)
+
+
+class NotePatch(APIModel):
+    body: str
+    created_at: datetime | None = None
+
+    @field_validator("body", mode="before")
+    @classmethod
+    def body_clean(cls, value):
+        return clean_report_body(value)
+
+
+class NoteOut(APIModel):
+    id: int
+    project_id: int
+    body: str
+    created_at: Utc
+    updated_at: Utc
+
+
+class NoteList(APIModel):
+    items: list[NoteOut]
+    total: int
+    latest_note_at: UtcOpt = None
+    latest: NoteOut | None = None
 
 
 class RoleOut(APIModel):

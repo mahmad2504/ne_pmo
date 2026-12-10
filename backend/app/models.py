@@ -97,9 +97,22 @@ class Project(Base):
     section_id: Mapped[int | None] = mapped_column(
         ForeignKey("project_sections.id", ondelete="SET NULL"), index=True
     )
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
+    parent: Mapped["Project | None"] = relationship(
+        remote_side="Project.id",
+        foreign_keys=[parent_id],
+        back_populates="children",
+    )
+    children: Mapped[list["Project"]] = relationship(
+        foreign_keys=[parent_id],
+        back_populates="parent",
+        cascade="all, delete-orphan",
+    )
     assignments: Mapped[list["ProjectResource"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
@@ -110,7 +123,13 @@ class Project(Base):
         back_populates="project", cascade="all, delete-orphan"
     )
     status_reports: Mapped[list["ProjectStatusReport"]] = relationship(
-        back_populates="project", cascade="all, delete-orphan"
+        back_populates="project",
+        cascade="all, delete-orphan",
+        foreign_keys="ProjectStatusReport.project_id",
+    )
+    notes: Mapped[list["ProjectNote"]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
     )
     tag_links: Mapped[list["ProjectTag"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
@@ -262,10 +281,20 @@ class ProjectStatusReport(Base):
     )
     body: Mapped[str] = mapped_column(Text, nullable=False)
     flag: Mapped[str | None] = mapped_column(String(32))
+    sub_project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
-    project: Mapped[Project] = relationship(back_populates="status_reports")
+    project: Mapped[Project] = relationship(
+        back_populates="status_reports",
+        foreign_keys=[project_id],
+    )
+    sub_project: Mapped[Project | None] = relationship(
+        foreign_keys=[sub_project_id],
+        passive_deletes=True,
+    )
     images: Mapped[list["ProjectStatusReportImage"]] = relationship(
         back_populates="report",
         cascade="all, delete-orphan",
@@ -287,6 +316,20 @@ class ProjectStatusReportImage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     report: Mapped[ProjectStatusReport] = relationship(back_populates="images")
+
+
+class ProjectNote(Base):
+    __tablename__ = "project_notes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    project: Mapped[Project] = relationship(back_populates="notes")
 
 
 Index("uq_departments_name_ci", func.lower(Department.name), unique=True)

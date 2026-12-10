@@ -102,6 +102,7 @@ export const listProjects = (q, params = {}) => {
 };
 export const getProject = (id) => api(`/api/projects/${id}`);
 export const createProject = (body) => api('/api/projects', { method: 'POST', body: JSON.stringify(body) });
+export const createSubProject = (projectId, body) => api(`/api/projects/${projectId}/sub-projects`, { method: 'POST', body: JSON.stringify(body) });
 export const updateProject = (id, body) => api(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 export const archiveProject = (id) => api(`/api/projects/${id}/archive`, { method: 'POST' });
 export const unarchiveProject = (id) => api(`/api/projects/${id}/unarchive`, { method: 'POST' });
@@ -170,6 +171,16 @@ export const deleteStatusReportImage = (projectId, reportId, imageId) => api(
   `/api/projects/${projectId}/status-reports/${reportId}/images/${imageId}`,
   { method: 'DELETE' },
 );
+export const listNotes = (projectId, { limit, offset } = {}) => {
+  const query = new URLSearchParams();
+  if (limit) query.set('limit', String(limit));
+  if (offset) query.set('offset', String(offset));
+  const suffix = query.toString();
+  return api(`/api/projects/${projectId}/notes${suffix ? `?${suffix}` : ''}`);
+};
+export const createNote = (projectId, body) => api(`/api/projects/${projectId}/notes`, { method: 'POST', body: JSON.stringify(body) });
+export const updateNote = (projectId, noteId, body) => api(`/api/projects/${projectId}/notes/${noteId}`, { method: 'PATCH', body: JSON.stringify(body) });
+export const deleteNote = (projectId, noteId) => api(`/api/projects/${projectId}/notes/${noteId}`, { method: 'DELETE' });
 
 export const listTags = () => api('/api/tags');
 export const createTag = (body) => api('/api/tags', { method: 'POST', body: JSON.stringify(body) });

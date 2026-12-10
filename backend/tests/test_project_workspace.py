@@ -371,6 +371,182 @@ def test_status_report_images(client, tmp_path, monkeypatch):
     assert not folder.exists()
 
 
+def test_sub_activities_inherit_project_and_share_reports(client):
+    department = create_department(client)
+    ada = create_person(client, name="Ada", email="ada@example.com", department_id=department["id"])
+    label = client.post("/api/tags", json={"name": "rtl", "title": "RTL"})
+    assert label.status_code == 201, label.text
+    group = client.post("/api/project-groups", json={"name": "Chips"})
+    assert group.status_code == 201, group.text
+    project = create_project(client, name="Nimbus", description="Parent chip", group_ids=[group.json()["id"]])
+    patched = client.patch(
+        f"/api/projects/{project['id']}",
+        json={
+            "reports_with_pmo": True,
+            "report_cadence_days": 7,
+            "external_url": "https://example.com/nimbus",
+            "tags": ["rtl"],
+        },
+    )
+    assert patched.status_code == 200, patched.text
+    assigned = client.post(
+        f"/api/projects/{project['id']}/resources",
+        json={"resource_id": ada["id"], "project_role": "lead"},
+    )
+    assert assigned.status_code == 200, assigned.text
+
+    created = client.post(
+        f"/api/projects/{project['id']}/sub-projects",
+        json={"name": "Bring-up", "description": "Board bring-up", "status": "in_progress"},
+    )
+    assert created.status_code == 201, created.text
+    child = created.json()
+    assert child["parent_id"] == project["id"]
+    assert child["parent_name"] == "Nimbus"
+    assert child["status"] == "in_progress"
+    assert child["reports_with_pmo"] is True
+    assert child["report_cadence_days"] == 7
+    assert child["external_url"] == "https://example.com/nimbus"
+    assert child["tags"][0]["id"] == label.json()["id"]
+    assert [row["name"] for row in child["groups"]] == ["Chips"]
+    assert [row["resource_id"] for row in child["assignments"]] == [ada["id"]]
+    assert child["assignments"][0]["project_count"] == 1
+    assert [row["name"] for row in child["sub_projects"]] == ["Bring-up"]
+    assert child["sub_projects"][0]["description"] == "Board bring-up"
+
+    assert client.post(f"/api/projects/{child['id']}/sub-projects", json={"name": "Too deep"}).status_code == 422
+    assert client.post(
+        f"/api/projects/{child['id']}/resources",
+        json={"resource_id": ada["id"]},
+    ).status_code == 422
+    assert client.patch(f"/api/projects/{child['id']}", json={"tags": []}).status_code == 422
+    assert client.post(f"/api/projects/{child['id']}/archive").status_code == 422
+
+    renamed = client.patch(f"/api/projects/{child['id']}", json={"name": "Bring-up lab", "status": "closing"})
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["name"] == "Bring-up lab"
+    assert renamed.json()["status"] == "closing"
+    assert renamed.json()["tags"][0]["name"] == "rtl"
+
+    other = create_project(client, name="Other")
+    other_child = client.post(f"/api/projects/{other['id']}/sub-projects", json={"name": "DV"})
+    assert other_child.status_code == 201, other_child.text
+
+    day = "2026-12-09T00:00:00Z"
+    whole = client.post(
+        f"/api/projects/{child['id']}/status-reports",
+        json={"body": "Project day", "created_at": day},
+    )
+    assert whole.status_code == 201, whole.text
+    assert whole.json()["project_id"] == project["id"]
+    assert whole.json()["sub_project_id"] is None
+
+    activity = client.post(
+        f"/api/projects/{project['id']}/status-reports",
+        json={"body": "Bring-up day", "created_at": day, "sub_project_id": child["id"]},
+    )
+    assert activity.status_code == 201, activity.text
+    assert activity.json()["sub_project_name"] == "Bring-up lab"
+
+    duplicate = client.post(
+        f"/api/projects/{project['id']}/status-reports",
+        json={"body": "Again", "created_at": day, "sub_project_id": child["id"]},
+    )
+    assert duplicate.status_code == 422
+    assert client.post(
+        f"/api/projects/{project['id']}/status-reports",
+        json={"body": "Nope", "created_at": "2026-12-10T00:00:00Z", "sub_project_id": other_child.json()["id"]},
+    ).status_code == 422
+
+    listed = client.get(f"/api/projects/{child['id']}/status-reports").json()
+    assert [item["sub_project_name"] for item in listed["items"]] == [None, "Bring-up lab"]
+    parent = client.get(f"/api/projects/{project['id']}").json()
+    child_row = client.get(f"/api/projects/{child['id']}").json()
+    assert parent["status_report_count"] == child_row["status_report_count"] == 2
+    assert parent["latest_report_at"] == child_row["latest_report_at"] == whole.json()["created_at"]
+    assert parent["assignments"][0]["project_count"] == 1
+
+    grouped_rows = client.get("/api/projects", params={"group_id": group.json()["id"]}).json()
+    assert [row["name"] for row in grouped_rows] == [
+        "Nimbus",
+        "Bring-up lab",
+    ]
+    assert next(row for row in grouped_rows if row["name"] == "Nimbus")["sub_activity_count"] == 1
+    searched = client.get("/api/projects", params={"q": "board"}).json()
+    assert [row["name"] for row in searched] == [
+        "Nimbus",
+        "Bring-up lab",
+    ]
+    assert next(row for row in searched if row["name"] == "Nimbus")["sub_activity_count"] == 1
+
+    assert client.delete(f"/api/projects/{child['id']}").status_code == 204
+    remaining = client.get(f"/api/projects/{project['id']}/status-reports").json()["items"]
+    referenced = next(item for item in remaining if item["body"] == "Bring-up day")
+    assert referenced["sub_project_id"] is None
+    assert len(remaining) == 2
+
+    again = client.post(
+        f"/api/projects/{project['id']}/sub-projects",
+        json={"name": "DV pass", "status": "completed"},
+    )
+    assert again.status_code == 201, again.text
+    assert client.patch(f"/api/projects/{project['id']}", json={"status": "completed"}).status_code == 200
+    archived = client.post(f"/api/projects/{project['id']}/archive")
+    assert archived.status_code == 200, archived.text
+    live_ids = [row["id"] for row in client.get("/api/projects").json()]
+    assert project["id"] not in live_ids
+    assert again.json()["id"] not in live_ids
+    archived_rows = client.get("/api/projects", params={"archived": True}).json()
+    assert [row["name"] for row in archived_rows] == ["Nimbus"]
+    assert archived_rows[0]["sub_activity_count"] == 1
+    found = client.get("/api/projects", params={"archived": True, "q": "DV"}).json()
+    assert [row["name"] for row in found] == ["Nimbus"]
+    assert found[0]["sub_activity_count"] == 1
+
+    assert client.delete(f"/api/projects/{project['id']}").status_code == 204
+    assert client.get(f"/api/projects/{again.json()['id']}").status_code == 404
+
+
+def test_project_stays_open_until_sub_activities_are_completed(client):
+    project = create_project(client, name="Nimbus")
+    created = client.post(
+        f"/api/projects/{project['id']}/sub-projects",
+        json={"name": "Bring-up", "status": "in_progress"},
+    )
+    assert created.status_code == 201, created.text
+    child = created.json()
+
+    blocked = client.patch(f"/api/projects/{project['id']}", json={"status": "completed"})
+    assert blocked.status_code == 422
+    assert blocked.json()["detail"] == "Complete every sub-activity before marking this project completed."
+
+    finished = client.patch(f"/api/projects/{child['id']}", json={"status": "completed"})
+    assert finished.status_code == 200, finished.text
+    completed = client.patch(f"/api/projects/{project['id']}", json={"status": "completed"})
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "completed"
+
+    reopened = client.patch(f"/api/projects/{child['id']}", json={"status": "closing"})
+    assert reopened.status_code == 422
+    assert reopened.json()["detail"] == "Reopen the project before leaving a sub-activity incomplete."
+
+    added = client.post(
+        f"/api/projects/{project['id']}/sub-projects",
+        json={"name": "DV", "status": "assessment"},
+    )
+    assert added.status_code == 422
+    assert added.json()["detail"] == "Reopen the project before adding an incomplete sub-activity."
+
+    allowed = client.post(
+        f"/api/projects/{project['id']}/sub-projects",
+        json={"name": "DV", "status": "completed"},
+    )
+    assert allowed.status_code == 201, allowed.text
+    parent = client.get(f"/api/projects/{project['id']}").json()
+    assert parent["status"] == "completed"
+    assert [row["status"] for row in parent["sub_projects"]] == ["completed", "completed"]
+
+
 def test_deleting_project_removes_report_images(client, tmp_path, monkeypatch):
     monkeypatch.setenv("REPORT_IMAGES_DIR", str(tmp_path))
     project = create_project(client, name="Nimbus")
@@ -381,3 +557,118 @@ def test_deleting_project_removes_report_images(client, tmp_path, monkeypatch):
     assert folder.is_dir()
     assert client.delete(f"/api/projects/{project['id']}").status_code == 204
     assert not folder.exists()
+
+
+def test_project_notes(client):
+    project = create_project(client, name="Nimbus")
+    empty = client.get(f"/api/projects/{project['id']}/notes")
+    assert empty.status_code == 200
+    assert empty.json() == {"items": [], "total": 0, "latest_note_at": None, "latest": None}
+
+    created = client.post(
+        f"/api/projects/{project['id']}/notes",
+        json={
+            "body": "<p>Kickoff</p><ul><li>One</li></ul><script>alert(1)</script>",
+            "created_at": "2026-12-01T00:00:00Z",
+        },
+    )
+    assert created.status_code == 201, created.text
+    note = created.json()
+    assert note["project_id"] == project["id"]
+    assert note["body"] == "<p>Kickoff</p><ul><li>One</li></ul>"
+    assert "<script>" not in note["body"]
+
+    blank = client.post(f"/api/projects/{project['id']}/notes", json={"body": "   "})
+    assert blank.status_code == 422
+
+    same_day = client.post(
+        f"/api/projects/{project['id']}/notes",
+        json={"body": "Again", "created_at": "2026-12-01T15:00:00Z"},
+    )
+    assert same_day.status_code == 422
+    assert same_day.json()["detail"] == "This project already has a note for this day"
+
+    later = client.post(
+        f"/api/projects/{project['id']}/notes",
+        json={"body": "Next day", "created_at": "2026-12-02T00:00:00Z"},
+    )
+    assert later.status_code == 201, later.text
+
+    listed = client.get(f"/api/projects/{project['id']}/notes", params={"limit": 1})
+    assert listed.json()["total"] == 2
+    assert listed.json()["items"][0]["id"] == later.json()["id"]
+    assert listed.json()["latest"]["id"] == later.json()["id"]
+
+    detail = client.get(f"/api/projects/{project['id']}").json()
+    assert detail["status_report_count"] == 0
+    assert detail["latest_report_at"] is None
+
+    clash = client.patch(
+        f"/api/projects/{project['id']}/notes/{later.json()['id']}",
+        json={"body": "Moved", "created_at": "2026-12-01T00:00:00Z"},
+    )
+    assert clash.status_code == 422
+    assert clash.json()["detail"] == "This project already has a note for this day"
+
+    edited = client.patch(
+        f"/api/projects/{project['id']}/notes/{note['id']}",
+        json={"body": "Revised kickoff", "created_at": "2026-12-01T00:00:00Z"},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["body"] == "Revised kickoff"
+
+    report = client.post(
+        f"/api/projects/{project['id']}/status-reports",
+        json={"body": "Status", "created_at": "2026-12-01T00:00:00Z"},
+    )
+    assert report.status_code == 201, report.text
+    detail = client.get(f"/api/projects/{project['id']}").json()
+    assert detail["status_report_count"] == 1
+    assert detail["latest_report_at"] == report.json()["created_at"]
+
+    assert client.delete(f"/api/projects/{project['id']}/notes/{note['id']}").status_code == 204
+    assert client.get(f"/api/projects/{project['id']}").json()["status_report_count"] == 1
+    freed = client.post(
+        f"/api/projects/{project['id']}/notes",
+        json={"body": "Replacement", "created_at": "2026-12-01T00:00:00Z"},
+    )
+    assert freed.status_code == 201, freed.text
+    missing = client.patch(
+        f"/api/projects/{project['id']}/notes/{note['id']}",
+        json={"body": "Gone"},
+    )
+    assert missing.status_code == 404
+
+
+def test_notes_stay_on_the_project_they_were_written_on(client):
+    project = create_project(client, name="Nimbus")
+    created = client.post(
+        f"/api/projects/{project['id']}/sub-projects",
+        json={"name": "Bring-up", "status": "in_progress"},
+    )
+    assert created.status_code == 201, created.text
+    child = created.json()
+    day = "2026-12-09T00:00:00Z"
+
+    parent_note = client.post(
+        f"/api/projects/{project['id']}/notes",
+        json={"body": "Parent note", "created_at": day},
+    )
+    assert parent_note.status_code == 201, parent_note.text
+    assert parent_note.json()["project_id"] == project["id"]
+
+    child_note = client.post(
+        f"/api/projects/{child['id']}/notes",
+        json={"body": "Child note", "created_at": day},
+    )
+    assert child_note.status_code == 201, child_note.text
+    assert child_note.json()["project_id"] == child["id"]
+
+    parent_items = client.get(f"/api/projects/{project['id']}/notes").json()["items"]
+    child_items = client.get(f"/api/projects/{child['id']}/notes").json()["items"]
+    assert [item["body"] for item in parent_items] == ["Parent note"]
+    assert [item["body"] for item in child_items] == ["Child note"]
+
+    detail = client.get(f"/api/projects/{project['id']}").json()
+    assert detail["status_report_count"] == 0
+    assert detail["latest_report_at"] is None

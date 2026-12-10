@@ -520,6 +520,50 @@ input[type="checkbox"], input[type="radio"] {
   width: 1%;
   white-space: nowrap;
 }
+.data tr.project-row--sub .name-cell {
+  padding-left: 1.25rem;
+}
+.sub-activity-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+  margin-bottom: 0.75rem;
+}
+.sub-activity-form label { display: flex; flex-direction: column; gap: 0.25rem; flex: 1 1 12rem; }
+.sub-activity-form .modal__error,
+.sub-activity-form .form-actions { flex: 1 1 100%; }
+.sub-activity-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.sub-activity-list li { display: flex; align-items: center; gap: 0.75rem; }
+.data.sub-activity-table { table-layout: fixed; }
+.data.sub-activity-table .name-col {
+  width: 22%;
+  overflow: hidden;
+}
+.data.sub-activity-table .name-col .link {
+  display: inline-block;
+  max-width: 100%;
+  margin-right: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+.data.sub-activity-table .desc-cell { width: auto; max-width: none; }
+.data.sub-activity-table .desc-cell .desc-clamp {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+.data.sub-activity-table th.status-col,
+.data.sub-activity-table td.status-col { width: 11rem; }
+.data.sub-activity-table .actions-col {
+  width: 6.5rem;
+  text-align: right;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.data.sub-activity-table .actions-col .row-actions { justify-content: flex-end; }
 .data.projects-table .desc-cell { width: 55%; max-width: none; }
 .data.projects-table .desc-cell .desc-clamp { min-width: 100%; max-width: none; }
 .data.projects-table th.views-cell,
@@ -745,6 +789,12 @@ input[type="checkbox"], input[type="radio"] {
 }
 .project-row--no-pmo .name-cell .project-name { margin-right: 0; }
 .row-actions { display: flex; gap: 0.35rem; white-space: nowrap; }
+.data th.subs-col,
+.data td.subs-col {
+  width: 1%;
+  white-space: nowrap;
+  vertical-align: middle;
+}
 .data th.people-col,
 .data td.people-col {
   width: 1%;
@@ -1143,6 +1193,11 @@ input[type="checkbox"], input[type="radio"] {
 .status-text--report-late { color: oklch(0.62 0.14 75); }
 .status-text--report-overdue { color: var(--destructive); }
 .status-select option { color: var(--foreground); }
+.data .status-select {
+  min-width: 8.5rem;
+  height: 2rem;
+  width: auto;
+}
 .check-field { flex-direction: row; align-items: center; gap: 0.5rem; }
 .check-field input,
 .form-grid .check-field input { width: auto; min-width: 0; }
@@ -1476,6 +1531,11 @@ input[type="checkbox"], input[type="radio"] {
   font-size: 0.75rem;
   font-weight: 600;
 }
+.subprojects__summary {
+  color: var(--muted-foreground);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
 .subprojects__submitted { color: var(--muted-foreground); font-size: 0.85rem; }
 .subprojects__list { list-style: none; margin: 0.75rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
 .subproject {
@@ -1570,6 +1630,7 @@ input[type="checkbox"], input[type="radio"] {
 .report-draft { display: flex; flex-direction: column; gap: 0.6rem; flex-basis: 100%; }
 .report-draft__fields { display: flex; gap: 0.75rem; }
 .report-draft__fields label { display: flex; flex-direction: column; gap: 0.25rem; flex: 1; }
+.report-draft__fields--plain label { flex: 0 1 12rem; }
 .report-draft__actions { display: flex; justify-content: flex-end; gap: 0.4rem; }
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-top: 0.75rem; }
 .rich-text { display: flex; flex-direction: column; gap: 0.4rem; }

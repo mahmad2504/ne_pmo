@@ -22,6 +22,37 @@ const FLAG_LABELS = {
   decision: 'Decision',
 };
 
+const COPY = {
+  report: {
+    section: 'Reports',
+    add: 'Add report',
+    empty: 'No reports yet.',
+    save: 'Save report',
+    newTitle: 'New report',
+    editTitle: 'Edit report',
+    viewTitle: 'Report',
+    bodyRequired: 'Report body is required.',
+    openFirst: 'Save or cancel the open report first.',
+    pages: 'Report pages',
+    last: 'Last report on',
+    noun: 'report',
+  },
+  note: {
+    section: 'Notes',
+    add: 'Add note',
+    empty: 'No notes yet.',
+    save: 'Save note',
+    newTitle: 'New note',
+    editTitle: 'Edit note',
+    viewTitle: 'Note',
+    bodyRequired: 'Note body is required.',
+    openFirst: 'Save or cancel the open note first.',
+    pages: 'Note pages',
+    last: 'Last note on',
+    noun: 'note',
+  },
+};
+
 function localToday() {
   const now = new Date();
   const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -63,7 +94,13 @@ function reportDraftDirty(draft, body, baseline) {
   if (!draft || !baseline) return false;
   if ((draft.date || '') !== (baseline.date || '')) return true;
   if ((draft.flag || '') !== (baseline.flag || '')) return true;
+  if (String(draft.subProjectId || '') !== String(baseline.subProjectId || '')) return true;
   return sanitizeReportHtml(body) !== sanitizeReportHtml(baseline.body);
+}
+
+function reportChipText(report, dateLabel) {
+  if (report?.sub_project_name) return `${dateLabel} · ${report.sub_project_name}`;
+  return dateLabel;
 }
 
 function imageCount(report) {
@@ -206,6 +243,7 @@ function ReportComposer({
   readOnly = false,
   confirmingDelete = false,
   projectId,
+  subProjects = [],
   images,
   pending,
   onAddImages,
@@ -218,9 +256,11 @@ function ReportComposer({
   onDelete,
   onConfirmDelete,
   onCancelDelete,
+  copy,
+  plain = false,
 }) {
   const titleId = useId();
-  const title = draft.id == null ? 'New report' : readOnly ? 'Report' : 'Edit report';
+  const title = draft.id == null ? copy.newTitle : readOnly ? copy.viewTitle : copy.editTitle;
   const locked = busy || readOnly;
 
   useEffect(() => {
@@ -259,7 +299,7 @@ function ReportComposer({
           </button>
         </div>
         <div className="modal__form">
-          <div className="report-draft__fields">
+          <div className={`report-draft__fields${plain ? ' report-draft__fields--plain' : ''}`}>
             <label>
               Date
               <input
@@ -270,6 +310,7 @@ function ReportComposer({
                 onChange={(event) => onChange({ ...draft, date: event.target.value })}
               />
             </label>
+            {plain ? null : (
             <label>
               Flag
               <select
@@ -285,13 +326,32 @@ function ReportComposer({
                 ))}
               </select>
             </label>
+            )}
+            {!plain && subProjects.length > 0 ? (
+              <label>
+                Sub-activity
+                <select
+                  value={draft.subProjectId || ''}
+                  disabled={locked}
+                  onKeyDown={stopEnter}
+                  onChange={(event) => onChange({ ...draft, subProjectId: event.target.value })}
+                >
+                  <option value="">Whole project</option>
+                  {subProjects.map((item) => (
+                    <option key={item.id} value={String(item.id)}>{item.name}</option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
           </div>
           <RichTextEditor
             key={draft.key}
             initialValue={draft.body || ''}
             disabled={locked}
+            label={copy.viewTitle}
             onChange={onBodyChange}
           />
+          {plain ? null : (
           <ReportImageGallery
             projectId={projectId}
             reportId={draft.id}
@@ -303,6 +363,7 @@ function ReportComposer({
             onRemoveSaved={onRemoveSaved}
             onRemovePending={onRemovePending}
           />
+          )}
           {error ? (
             <p className="modal__error" role="alert">
               {error}
@@ -339,7 +400,7 @@ function ReportComposer({
                   Cancel
                 </button>
                 <button type="submit" className="btn btn--primary" disabled={busy}>
-                  {busy ? 'Saving…' : 'Save report'}
+                  {busy ? 'Saving…' : copy.save}
                 </button>
               </>
             )}
@@ -351,6 +412,7 @@ function ReportComposer({
 }
 
 export default function ProjectReports({
+  variant = 'report',
   projectId,
   reports = [],
   latestReport = null,
@@ -359,11 +421,15 @@ export default function ProjectReports({
   pageSize = 5,
   busy = false,
   error = '',
+  subProjects = [],
+  defaultSubProjectId = null,
   onSave,
   onDelete,
   onPageChange,
   onDirtyChange,
 }) {
+  const copy = COPY[variant] || COPY.report;
+  const plain = variant === 'note';
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(null);
@@ -410,7 +476,7 @@ export default function ProjectReports({
 
   function replaceDraft() {
     if (draft && reportDirty) {
-      setLocalError('Save or cancel the open report first.');
+      setLocalError(copy.openFirst);
       return false;
     }
     return true;
@@ -419,14 +485,15 @@ export default function ProjectReports({
   function startAdd() {
     if (draft?.id == null && draft != null) return;
     if (!replaceDraft()) return;
-    const next = { date: localToday(), flag: '', body: '' };
+    const subProjectId = plain || !defaultSubProjectId ? '' : String(defaultSubProjectId);
+    const next = { date: localToday(), flag: '', subProjectId, body: '' };
     setConfirmingDelete(false);
     setOpen(true);
     setLocalError('');
     setBody('');
     resetImages([]);
     setBaseline(next);
-    setDraft({ id: null, date: next.date, flag: '', key: `new-${Date.now()}` });
+    setDraft({ id: null, date: next.date, flag: '', subProjectId, key: `new-${Date.now()}` });
   }
 
   function startEdit(report) {
@@ -435,6 +502,7 @@ export default function ProjectReports({
     const next = {
       date: reportDateInput(report.created_at),
       flag: report.flag || '',
+      subProjectId: report.sub_project_id ? String(report.sub_project_id) : '',
       body: report.body || '',
     };
     setConfirmingDelete(false);
@@ -446,6 +514,7 @@ export default function ProjectReports({
       id: report.id,
       date: next.date,
       flag: next.flag,
+      subProjectId: next.subProjectId,
       body: next.body,
       key: `edit-${report.id}`,
     });
@@ -459,7 +528,7 @@ export default function ProjectReports({
     }
     const stored = sanitizeReportHtml(body);
     if (!reportHasText(stored)) {
-      setLocalError('Report body is required.');
+      setLocalError(copy.bodyRequired);
       return;
     }
     setLocalError('');
@@ -469,6 +538,7 @@ export default function ProjectReports({
         body: stored,
         created_at: `${draft.date}T00:00:00Z`,
         flag: draft.flag || null,
+        sub_project_id: draft.subProjectId ? Number(draft.subProjectId) : null,
         removeImageIds: removedImageIds,
         addImages: pendingImages.map((item) => item.file),
       });
@@ -480,7 +550,7 @@ export default function ProjectReports({
       const dropped = new Set(removedImageIds.filter((id) => !removedLeft.has(id)));
       setDraft((current) => (current ? { ...current, id: err.savedId } : current));
       setBaseline((current) => (
-        current ? { ...current, date: draft.date, flag: draft.flag || '', body: stored } : current
+        current ? { ...current, date: draft.date, flag: draft.flag || '', subProjectId: draft.subProjectId || '', body: stored } : current
       ));
       setRemovedImageIds([...(err.remainingRemoveIds || [])]);
       setSavedImages((current) => [
@@ -574,31 +644,31 @@ export default function ProjectReports({
             disabled={busy}
           >
             <span className={`subprojects__chevron${open ? ' subprojects__chevron--open' : ''}`} aria-hidden="true" />
-            <span className="subprojects__label">Reports</span>
+            <span className="subprojects__label">{copy.section}</span>
             <span className="subprojects__count">{count}</span>
           </button>
           {!open && latestReport && lastReportOn ? (
             <button
               type="button"
-              className={`report-label report-label--${latestReport.flag || 'none'}${draft?.id === latestReport.id ? ' report-label--current' : ''}`}
+              className={`report-label report-label--${plain ? 'none' : (latestReport.flag || 'none')}${draft?.id === latestReport.id ? ' report-label--current' : ''}`}
               aria-label={
-                FLAG_LABELS[latestReport.flag]
-                  ? `${canEdit ? 'Edit' : 'View'} report from ${lastReportOn}, ${FLAG_LABELS[latestReport.flag]}${imageNote(latestReport)}`
-                  : `${canEdit ? 'Edit' : 'View'} report from ${lastReportOn}${imageNote(latestReport)}`
+                plain || !FLAG_LABELS[latestReport.flag]
+                  ? `${canEdit ? 'Edit' : 'View'} ${copy.noun} from ${lastReportOn}${plain ? '' : imageNote(latestReport)}`
+                  : `${canEdit ? 'Edit' : 'View'} ${copy.noun} from ${lastReportOn}, ${FLAG_LABELS[latestReport.flag]}${imageNote(latestReport)}`
               }
               aria-pressed={draft?.id === latestReport.id}
-              title={FLAG_LABELS[latestReport.flag] || 'No flag'}
+              title={plain ? lastReportOn : (FLAG_LABELS[latestReport.flag] || 'No flag')}
               disabled={busy}
               onClick={() => startEdit(latestReport)}
             >
-              Last report on {lastReportOn}
-              {imageCount(latestReport) ? <span className="report-label__count">{imageCount(latestReport)}</span> : null}
+              {copy.last} {lastReportOn}
+              {!plain && imageCount(latestReport) ? <span className="report-label__count">{imageCount(latestReport)}</span> : null}
             </button>
           ) : null}
         </div>
         {onSave ? (
           <button type="button" className="btn btn--secondary btn--sm" onClick={startAdd} disabled={busy}>
-            Add report
+            {copy.add}
           </button>
         ) : null}
       </div>
@@ -609,30 +679,32 @@ export default function ProjectReports({
           </p>
         ) : null}
         {count === 0 ? (
-          <p className="subprojects__empty">No reports yet.</p>
+          <p className="subprojects__empty">{copy.empty}</p>
         ) : (
           <ul className="report-labels">
             {reports.map((report) => {
-              const dateLabel = formatReportDate(report.created_at);
-              const flagLabel = FLAG_LABELS[report.flag];
+              const dateLabel = plain
+                ? formatReportDate(report.created_at)
+                : reportChipText(report, formatReportDate(report.created_at));
+              const flagLabel = plain ? '' : FLAG_LABELS[report.flag];
               const editingThis = draft?.id === report.id;
               const action = canEdit ? 'Edit' : 'View';
               const name = flagLabel
-                ? `${action} report from ${dateLabel}, ${flagLabel}${imageNote(report)}`
-                : `${action} report from ${dateLabel}${imageNote(report)}`;
+                ? `${action} ${copy.noun} from ${dateLabel}, ${flagLabel}${imageNote(report)}`
+                : `${action} ${copy.noun} from ${dateLabel}${plain ? '' : imageNote(report)}`;
               return (
                 <li key={report.id}>
                   <button
                     type="button"
-                    className={`report-label report-label--${report.flag || 'none'}${editingThis ? ' report-label--current' : ''}`}
+                    className={`report-label report-label--${plain ? 'none' : (report.flag || 'none')}${editingThis ? ' report-label--current' : ''}`}
                     aria-label={name}
                     aria-pressed={editingThis}
-                    title={flagLabel || 'No flag'}
+                    title={plain ? dateLabel : (flagLabel || 'No flag')}
                     disabled={busy}
                     onClick={() => startEdit(report)}
                   >
                     {dateLabel}
-                    {imageCount(report) ? <span className="report-label__count">{imageCount(report)}</span> : null}
+                    {!plain && imageCount(report) ? <span className="report-label__count">{imageCount(report)}</span> : null}
                   </button>
                 </li>
               );
@@ -640,7 +712,7 @@ export default function ProjectReports({
           </ul>
         )}
         {showPager ? (
-          <nav className="pager" aria-label="Report pages">
+          <nav className="pager" aria-label={copy.pages}>
             <button
               type="button"
               className="btn btn--ghost btn--sm"
@@ -673,6 +745,7 @@ export default function ProjectReports({
         confirmingDelete={confirmingDelete}
         error={localError || error}
         projectId={projectId}
+        subProjects={subProjects}
         images={visibleImages}
         pending={pendingImages}
         onAddImages={addImages}
@@ -685,6 +758,8 @@ export default function ProjectReports({
         onDelete={canEdit && draft.id != null && onDelete ? () => setConfirmingDelete(true) : undefined}
         onConfirmDelete={() => removeReport(draft.id)}
         onCancelDelete={() => setConfirmingDelete(false)}
+        copy={copy}
+        plain={plain}
       />
     ) : null}
     </>

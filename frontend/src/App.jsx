@@ -300,6 +300,12 @@ export default function App() {
           registerLeaveGuard={registerLeaveGuard}
           backLabel={route.from === 'archive' ? 'Archive' : 'Projects'}
           onClose={() => go(route.from === 'archive' ? '/archive' : (route.resourceId ? `/?resource=${route.resourceId}` : projectsPath(route.group, route.setId)))}
+          onOpenProject={(id) => {
+            const query = route.from === 'archive'
+              ? '?from=archive'
+              : (route.resourceId ? resourceQuery(route.resourceId) : projectsSearch(route.group, route.setId));
+            go(`/projects/${id}${query}`);
+          }}
           onOpenProjects={(id) => go(`/?resource=${id}`)}
         />
       ) : route.view === 'archive' ? (

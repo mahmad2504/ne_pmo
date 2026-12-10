@@ -1,7 +1,7 @@
 from uuid import uuid4
 
-from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy import case, func, select
+from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
 from app.clock import as_utc, utcnow
 from app.errors import AppError
@@ -13,6 +13,7 @@ from app.models import (
     ProjectGroupSection,
     ProjectResource,
     ProjectSection,
+    ProjectNote,
     ProjectStatusReport,
     ProjectStatusReportImage,
     ProjectTag,
@@ -37,8 +38,11 @@ from app.schemas import (
     MoveAssignment,
     ProjectPatch,
     ProjectWrite,
+    NoteCreate,
+    NotePatch,
     StatusReportCreate,
     StatusReportPatch,
+    SubProjectWrite,
 )
 from app.services.tags import set_project_tags
 
@@ -48,6 +52,24 @@ def _require_project(db: Session, project_id: int) -> Project:
     if row is None:
         raise AppError(404, "Project not found")
     return row
+
+
+def _reject_inherited(project: Project) -> None:
+    if project.parent_id is not None:
+        raise AppError(422, "A sub-activity inherits this from its project")
+
+
+def _root_of(db: Session, row: Project) -> Project:
+    if row.parent_id is None:
+        return row
+    parent = db.get(Project, row.parent_id)
+    if parent is None:
+        return row
+    return parent
+
+
+def _report_owner(db: Session, project_id: int) -> Project:
+    return _root_of(db, _require_project(db, project_id))
 
 
 def _person_options():
@@ -256,6 +278,18 @@ def _replace_groups(db: Session, project_id: int, group_ids: list[int]) -> None:
     db.flush()
 
 
+def _sub_project_summaries(db: Session, root_id: int) -> list[dict]:
+    rows = db.scalars(
+        select(Project)
+        .where(Project.parent_id == root_id)
+        .order_by(func.lower(Project.name), Project.id)
+    ).all()
+    return [
+        {"id": row.id, "name": row.name, "status": row.status, "description": row.description}
+        for row in rows
+    ]
+
+
 def _payload(
     db: Session,
     row: Project,
@@ -264,8 +298,9 @@ def _payload(
     stats: dict | None = None,
     contributions: list[dict] | None = None,
 ) -> dict:
+    source = _root_of(db, row)
     assignments = []
-    for link in _assignment_rows(db, row.id):
+    for link in _assignment_rows(db, source.id):
         person = link.resource
         assignments.append(
             {
@@ -280,23 +315,23 @@ def _payload(
     for item in assignments:
         item["project_count"] = counts.get(item["resource_id"], 0)
     if groups is None:
-        groups = _group_map(db, [row.id]).get(row.id, [])
+        groups = _group_map(db, [source.id]).get(source.id, [])
     if tags is None:
-        tags = _tag_map(db, [row.id]).get(row.id, [])
+        tags = _tag_map(db, [source.id]).get(source.id, [])
     if stats is None:
-        stats = _report_stats(db, [row.id]).get(row.id, {"status_report_count": 0, "latest_report_at": None})
+        stats = _report_stats(db, [source.id]).get(source.id, {"status_report_count": 0, "latest_report_at": None})
     if contributions is None:
-        contributions = _contribution_rows(db, [row.id]).get(row.id, [])
+        contributions = _contribution_rows(db, [source.id]).get(source.id, [])
     active_count = sum(1 for item in assignments if not item["resigned"])
     return {
         "id": row.id,
         "name": row.name,
         "description": row.description,
         "status": row.status,
-        "archived": row.archived,
-        "reports_with_pmo": row.reports_with_pmo,
-        "report_cadence_days": row.report_cadence_days,
-        "external_url": row.external_url,
+        "archived": source.archived,
+        "reports_with_pmo": source.reports_with_pmo,
+        "report_cadence_days": source.report_cadence_days,
+        "external_url": source.external_url,
         "tags": tags,
         "assignment_count": active_count,
         "resource_count": active_count,
@@ -305,8 +340,11 @@ def _payload(
         "assignments": assignments,
         "contributions": contributions,
         "groups": groups,
-        "section_id": row.section_id,
-        "section_name": _section_name(db, row.section_id),
+        "section_id": source.section_id,
+        "section_name": _section_name(db, source.section_id),
+        "parent_id": row.parent_id,
+        "parent_name": None if row.parent_id is None else source.name,
+        "sub_projects": _sub_project_summaries(db, source.id),
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
@@ -330,53 +368,119 @@ def _section_names(db: Session, rows: list[Project]) -> dict[int, str]:
 
 def _list_payload(
     row: Project,
+    source: Project,
     groups: list[dict],
     tags: list[dict],
     stats: dict,
     assignment_count: int,
     section_name: str | None = None,
+    parent_name: str | None = None,
+    sub_activity_count: int = 0,
 ) -> dict:
     return {
         "id": row.id,
         "name": row.name,
         "description": row.description,
         "status": row.status,
-        "archived": row.archived,
-        "reports_with_pmo": row.reports_with_pmo,
-        "report_cadence_days": row.report_cadence_days,
-        "external_url": row.external_url,
+        "archived": source.archived,
+        "reports_with_pmo": source.reports_with_pmo,
+        "report_cadence_days": source.report_cadence_days,
+        "external_url": source.external_url,
         "tags": tags,
         "assignment_count": assignment_count,
         "resource_count": assignment_count,
         "status_report_count": stats["status_report_count"],
         "latest_report_at": stats["latest_report_at"],
         "groups": groups,
-        "section_id": row.section_id,
-        "section_name": section_name if row.section_id is not None else None,
+        "section_id": source.section_id,
+        "section_name": section_name if source.section_id is not None else None,
+        "parent_id": row.parent_id,
+        "parent_name": parent_name,
+        "sub_activity_count": sub_activity_count,
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
 
 
-def _list_payloads(db: Session, rows: list[Project]) -> list[dict]:
-    ids = [row.id for row in rows]
-    grouped = _group_map(db, ids)
-    tagged = _tag_map(db, ids)
-    stats = _report_stats(db, ids)
-    counts = _assignment_counts(db, ids)
-    names = _section_names(db, rows)
+def _sub_activity_counts(db: Session, project_ids: list[int]) -> dict[int, int]:
+    if not project_ids:
+        return {}
+    found = db.execute(
+        select(Project.parent_id, func.count())
+        .where(Project.parent_id.in_(project_ids))
+        .group_by(Project.parent_id)
+    ).all()
+    return {parent_id: count for parent_id, count in found}
+
+
+def _list_payloads(db: Session, rows: list[Project], sub_counts: dict[int, int] | None = None) -> list[dict]:
+    parent_ids = {row.parent_id for row in rows if row.parent_id is not None}
+    parents = {}
+    if parent_ids:
+        parents = {
+            parent.id: parent
+            for parent in db.scalars(select(Project).where(Project.id.in_(parent_ids))).all()
+        }
+    sources = [parents.get(row.parent_id, row) if row.parent_id is not None else row for row in rows]
+    source_ids = list({source.id for source in sources})
+    grouped = _group_map(db, source_ids)
+    tagged = _tag_map(db, source_ids)
+    stats = _report_stats(db, source_ids)
+    counts = _assignment_counts(db, source_ids)
+    names = _section_names(db, sources)
     empty_stats = {"status_report_count": 0, "latest_report_at": None}
-    return [
-        _list_payload(
-            row,
-            grouped.get(row.id, []),
-            tagged.get(row.id, []),
-            stats.get(row.id, empty_stats),
-            counts.get(row.id, 0),
-            names.get(row.section_id) if row.section_id is not None else None,
+    payloads = []
+    for row, source in zip(rows, sources, strict=True):
+        payloads.append(
+            _list_payload(
+                row,
+                source,
+                grouped.get(source.id, []),
+                tagged.get(source.id, []),
+                stats.get(source.id, empty_stats),
+                counts.get(source.id, 0),
+                names.get(source.section_id) if source.section_id is not None else None,
+                None if row.parent_id is None else source.name,
+                0 if sub_counts is None else sub_counts.get(row.id, 0),
+            )
         )
-        for row in rows
-    ]
+    return payloads
+
+
+def _with_family(rows: list[Project], needle: str) -> list[Project]:
+    if not needle:
+        kept = rows
+    else:
+        def matches(row: Project) -> bool:
+            haystack = f"{row.name}\n{row.description or ''}".lower()
+            return needle in haystack
+
+        matched = {row.id for row in rows if matches(row)}
+        parent_hits = {row.id for row in rows if row.id in matched and row.parent_id is None}
+        keep = set(matched)
+        for row in rows:
+            if row.id in matched and row.parent_id is not None:
+                keep.add(row.parent_id)
+            if row.parent_id in parent_hits:
+                keep.add(row.id)
+        kept = [row for row in rows if row.id in keep]
+    children: dict[int, list[Project]] = {}
+    for row in kept:
+        if row.parent_id is not None:
+            children.setdefault(row.parent_id, []).append(row)
+    ordered: list[Project] = []
+    seen: set[int] = set()
+    for row in kept:
+        if row.parent_id is not None or row.id in seen:
+            continue
+        ordered.append(row)
+        seen.add(row.id)
+        kids = sorted(children.get(row.id, []), key=lambda child: (child.name.lower(), child.id))
+        for child in kids:
+            if child.id not in seen:
+                ordered.append(child)
+                seen.add(child.id)
+    return ordered
 
 
 def list_projects(
@@ -399,45 +503,45 @@ def list_projects(
         raise AppError(404, "Label not found")
     if resource_id is not None and db.get(Resource, resource_id) is None:
         raise AppError(404, "Person not found")
-    stmt = select(Project)
+    parent = aliased(Project)
+    source_id = case((Project.parent_id.is_not(None), Project.parent_id), else_=Project.id)
+    source_archived = case((Project.parent_id.is_not(None), parent.archived), else_=Project.archived)
+    stmt = select(Project).outerjoin(parent, parent.id == Project.parent_id)
     if resource_id is None:
-        stmt = stmt.where(Project.archived.is_(archived))
+        stmt = stmt.where(source_archived.is_(archived))
     else:
         stmt = stmt.where(
-            Project.id.in_(
+            source_id.in_(
                 select(ProjectResource.project_id).where(ProjectResource.resource_id == resource_id)
             )
         )
     if group_id is not None:
         stmt = stmt.where(
-            Project.id.in_(
+            source_id.in_(
                 select(ProjectGroupMember.project_id).where(ProjectGroupMember.group_id == group_id)
             )
         )
     if view_set_id is not None:
         stmt = stmt.where(
-            Project.id.in_(
+            source_id.in_(
                 select(ProjectGroupMember.project_id)
                 .join(ProjectGroup, ProjectGroup.id == ProjectGroupMember.group_id)
                 .where(ProjectGroup.view_set_id == view_set_id)
             )
         )
     if ungrouped:
-        stmt = stmt.where(~Project.id.in_(select(ProjectGroupMember.project_id)))
+        stmt = stmt.where(~source_id.in_(select(ProjectGroupMember.project_id)))
     if tag_id is not None:
         stmt = stmt.where(
-            Project.id.in_(select(ProjectTag.project_id).where(ProjectTag.tag_id == tag_id))
+            source_id.in_(select(ProjectTag.project_id).where(ProjectTag.tag_id == tag_id))
         )
     needle = (q or "").strip().lower()
-    if needle:
-        stmt = stmt.where(
-            or_(
-                func.lower(Project.name).contains(needle),
-                func.lower(func.coalesce(Project.description, "")).contains(needle),
-            )
-        )
-    rows = list(db.scalars(stmt.order_by(Project.updated_at.desc(), func.lower(Project.name), Project.id)).all())
-    return _list_payloads(db, rows)
+    rows = list(db.scalars(stmt.order_by(Project.updated_at.desc(), func.lower(Project.name), Project.id)).unique().all())
+    ordered = _with_family(rows, needle)
+    if archived and resource_id is None:
+        ordered = [row for row in ordered if row.parent_id is None]
+    sub_counts = _sub_activity_counts(db, [row.id for row in ordered if row.parent_id is None])
+    return _list_payloads(db, ordered, sub_counts)
 
 
 def get_project(db: Session, project_id: int) -> dict:
@@ -465,11 +569,54 @@ def create_project(db: Session, body: ProjectWrite) -> dict:
     return _payload(db, row)
 
 
+def _has_incomplete_subproject(db: Session, project_id: int) -> bool:
+    found = db.scalar(
+        select(Project.id)
+        .where(Project.parent_id == project_id, Project.status != "completed")
+        .limit(1)
+    )
+    return found is not None
+
+
+def _reject_incomplete_on_completed_project(parent: Project) -> None:
+    if parent.status == "completed":
+        raise AppError(422, "Reopen the project before leaving a sub-activity incomplete.")
+
+
+def create_subproject(db: Session, project_id: int, body: SubProjectWrite) -> dict:
+    parent = _require_project(db, project_id)
+    if parent.parent_id is not None:
+        raise AppError(422, "A sub-activity cannot contain another sub-activity")
+    if parent.status == "completed" and body.status.value != "completed":
+        raise AppError(422, "Reopen the project before adding an incomplete sub-activity.")
+    now = utcnow()
+    row = Project(
+        name=body.name,
+        description=body.description,
+        status=body.status.value,
+        parent_id=parent.id,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(row)
+    db.flush()
+    return _payload(db, row)
+
+
 def patch_project(db: Session, project_id: int, body: ProjectPatch) -> dict:
     row = _require_project(db, project_id)
     fields = body.model_fields_set
+    if row.parent_id is not None and fields & {"reports_with_pmo", "report_cadence_days", "external_url", "tags"}:
+        raise AppError(422, "A sub-activity inherits this from its project")
     if row.archived and "status" in fields and body.status is not None and body.status.value != "completed":
         raise AppError(422, "An archived project stays completed")
+    if "status" in fields and body.status is not None:
+        if row.parent_id is None and body.status.value == "completed" and _has_incomplete_subproject(db, row.id):
+            raise AppError(422, "Complete every sub-activity before marking this project completed.")
+        if row.parent_id is not None and body.status.value != "completed":
+            parent = db.get(Project, row.parent_id)
+            if parent is not None:
+                _reject_incomplete_on_completed_project(parent)
     if "name" in fields and body.name is not None:
         row.name = body.name
     if "description" in fields:
@@ -491,6 +638,7 @@ def patch_project(db: Session, project_id: int, body: ProjectPatch) -> dict:
 
 def archive_project(db: Session, project_id: int) -> dict:
     row = _require_project(db, project_id)
+    _reject_inherited(row)
     if row.status != "completed":
         raise AppError(422, "Only a completed project can be archived")
     if not row.archived:
@@ -502,6 +650,7 @@ def archive_project(db: Session, project_id: int) -> dict:
 
 def unarchive_project(db: Session, project_id: int) -> dict:
     row = _require_project(db, project_id)
+    _reject_inherited(row)
     if row.archived:
         row.archived = False
         row.updated_at = utcnow()
@@ -511,12 +660,14 @@ def unarchive_project(db: Session, project_id: int) -> dict:
 
 def set_project_groups(db: Session, project_id: int, group_ids: list[int]) -> dict:
     project = _require_project(db, project_id)
+    _reject_inherited(project)
     _replace_groups(db, project.id, group_ids)
     return _payload(db, project)
 
 
 def set_project_all_section(db: Session, project_id: int, section_id: int | None) -> dict:
     project = _require_project(db, project_id)
+    _reject_inherited(project)
     if section_id is not None and db.get(ProjectSection, section_id) is None:
         raise AppError(404, "Section not found")
     project.section_id = section_id
@@ -526,6 +677,7 @@ def set_project_all_section(db: Session, project_id: int, section_id: int | None
 
 def set_project_section(db: Session, project_id: int, group_id: int, section_id: int | None) -> dict:
     project = _require_project(db, project_id)
+    _reject_inherited(project)
     if db.get(ProjectGroup, group_id) is None:
         raise AppError(404, "View not found")
     member = db.get(ProjectGroupMember, (project_id, group_id))
@@ -542,6 +694,7 @@ def set_project_section(db: Session, project_id: int, group_id: int, section_id:
 
 def move_project_group(db: Session, project_id: int, from_group_id: int, to_group_id: int) -> dict:
     project = _require_project(db, project_id)
+    _reject_inherited(project)
     if db.get(ProjectGroup, from_group_id) is None or db.get(ProjectGroup, to_group_id) is None:
         raise AppError(404, "View not found")
     if from_group_id == to_group_id:
@@ -564,6 +717,7 @@ def delete_project(db: Session, project_id: int) -> None:
 
 def assign_resource(db: Session, project_id: int, body: AssignmentWrite) -> dict:
     project = _require_project(db, project_id)
+    _reject_inherited(project)
     person = _require_resource(db, body.resource_id)
     if person.resigned:
         raise AppError(409, "That person has resigned")
@@ -589,6 +743,7 @@ def assign_resource(db: Session, project_id: int, body: AssignmentWrite) -> dict
 
 def update_assignment(db: Session, project_id: int, resource_id: int, body: AssignmentPatch) -> dict:
     project = _require_project(db, project_id)
+    _reject_inherited(project)
     link = db.get(ProjectResource, (project_id, resource_id))
     if link is None:
         raise AppError(404, "That person is not on this project")
@@ -606,6 +761,7 @@ def update_assignment(db: Session, project_id: int, resource_id: int, body: Assi
 
 def remove_assignment(db: Session, project_id: int, resource_id: int) -> dict:
     project = _require_project(db, project_id)
+    _reject_inherited(project)
     link = db.get(ProjectResource, (project_id, resource_id))
     if link is None:
         raise AppError(404, "That person is not on this project")
@@ -621,6 +777,7 @@ def move_assignment(db: Session, project_id: int, resource_id: int, body: MoveAs
     if has_project == has_unassigned:
         raise AppError(422, "Provide exactly one of to_project_id or unassigned")
     source = _require_project(db, project_id)
+    _reject_inherited(source)
     person = _require_resource(db, resource_id)
     link = db.get(ProjectResource, (project_id, resource_id))
     if link is None:
@@ -639,6 +796,7 @@ def move_assignment(db: Session, project_id: int, resource_id: int, body: MoveAs
         if body.to_project_id == project_id:
             raise AppError(422, "Cannot move a person onto the same project")
         destination = _require_project(db, body.to_project_id)
+        _reject_inherited(destination)
         if db.get(ProjectResource, (destination.id, resource_id)) is not None:
             raise AppError(409, "That person is already on the destination project")
     contribution = ProjectContribution(
@@ -672,6 +830,7 @@ def move_assignment(db: Session, project_id: int, resource_id: int, body: MoveAs
 
 def _require_contribution(db: Session, project_id: int, contribution_id: int):
     project = _require_project(db, project_id)
+    _reject_inherited(project)
     contribution = db.get(ProjectContribution, contribution_id)
     if contribution is None or contribution.project_id != project.id:
         raise AppError(404, "Contribution not found")
@@ -722,26 +881,72 @@ def _image_dict(image: ProjectStatusReportImage) -> dict:
 
 
 def _report_dict(report: ProjectStatusReport) -> dict:
+    sub_name = None if report.sub_project is None else report.sub_project.name
     return {
         "id": report.id,
         "project_id": report.project_id,
         "body": report.body,
         "flag": report.flag,
+        "sub_project_id": report.sub_project_id,
+        "sub_project_name": sub_name,
         "images": [_image_dict(image) for image in report.images],
         "created_at": report.created_at,
         "updated_at": report.updated_at,
     }
 
 
+def _report_day(value) -> str:
+    return as_utc(value).date().isoformat()
+
+
+def _clean_sub_project(db: Session, owner: Project, sub_project_id: int | None) -> int | None:
+    if sub_project_id is None:
+        return None
+    child = db.get(Project, sub_project_id)
+    if child is None or child.parent_id != owner.id:
+        raise AppError(422, "Choose a sub-activity of this project")
+    return child.id
+
+
+def _reject_duplicate_report(
+    db: Session,
+    project_id: int,
+    stamp,
+    sub_project_id: int | None,
+    ignore_id: int | None = None,
+) -> None:
+    day = _report_day(stamp)
+    rows = db.scalars(
+        select(ProjectStatusReport).where(ProjectStatusReport.project_id == project_id)
+    ).all()
+    for report in rows:
+        if ignore_id is not None and report.id == ignore_id:
+            continue
+        if report.sub_project_id == sub_project_id and _report_day(report.created_at) == day:
+            if sub_project_id is None:
+                raise AppError(422, "This project already has a report for this day")
+            raise AppError(422, "That sub-activity already has a report for this day")
+
+
 def list_status_reports(db: Session, project_id: int, limit: int | None, offset: int) -> dict:
-    _require_project(db, project_id)
+    owner = _report_owner(db, project_id)
+    sub = aliased(Project)
     rows = list(
         db.scalars(
             select(ProjectStatusReport)
-            .where(ProjectStatusReport.project_id == project_id)
-            .options(selectinload(ProjectStatusReport.images))
-            .order_by(ProjectStatusReport.created_at.desc(), ProjectStatusReport.id.desc())
-        ).all()
+            .outerjoin(sub, sub.id == ProjectStatusReport.sub_project_id)
+            .where(ProjectStatusReport.project_id == owner.id)
+            .options(
+                selectinload(ProjectStatusReport.images),
+                joinedload(ProjectStatusReport.sub_project),
+            )
+            .order_by(
+                ProjectStatusReport.created_at.desc(),
+                case((ProjectStatusReport.sub_project_id.is_(None), 0), else_=1),
+                func.lower(func.coalesce(sub.name, "")),
+                ProjectStatusReport.id.desc(),
+            )
+        ).unique().all()
     )
     page = rows[offset:] if limit is None else rows[offset:offset + limit]
     return {
@@ -753,24 +958,28 @@ def list_status_reports(db: Session, project_id: int, limit: int | None, offset:
 
 
 def create_status_report(db: Session, project_id: int, body: StatusReportCreate) -> dict:
-    project = _require_project(db, project_id)
+    project = _report_owner(db, project_id)
     now = utcnow()
     stamp = as_utc(body.created_at) if body.created_at is not None else now
+    sub_project_id = _clean_sub_project(db, project, body.sub_project_id)
+    _reject_duplicate_report(db, project.id, stamp, sub_project_id)
     report = ProjectStatusReport(
         project_id=project.id,
         body=body.body,
         flag=None if body.flag is None else body.flag.value,
+        sub_project_id=sub_project_id,
         created_at=stamp,
         updated_at=stamp,
     )
     db.add(report)
     project.updated_at = now
     db.flush()
+    db.expire(report, ["sub_project"])
     return _report_dict(report)
 
 
 def _require_report(db: Session, project_id: int, report_id: int):
-    project = _require_project(db, project_id)
+    project = _report_owner(db, project_id)
     report = db.get(ProjectStatusReport, report_id)
     if report is None or report.project_id != project.id:
         raise AppError(404, "Status report not found")
@@ -785,9 +994,13 @@ def patch_status_report(db: Session, project_id: int, report_id: int, body: Stat
         report.created_at = as_utc(body.created_at)
     if "flag" in body.model_fields_set:
         report.flag = None if body.flag is None else body.flag.value
+    if "sub_project_id" in body.model_fields_set:
+        report.sub_project_id = _clean_sub_project(db, project, body.sub_project_id)
+    _reject_duplicate_report(db, project.id, report.created_at, report.sub_project_id, ignore_id=report.id)
     report.updated_at = now
     project.updated_at = now
     db.flush()
+    db.expire(report, ["sub_project"])
     return _report_dict(report)
 
 
@@ -853,4 +1066,92 @@ def delete_status_report_image(db: Session, project_id: int, report_id: int, ima
     now = utcnow()
     report.updated_at = now
     project.updated_at = now
+    db.flush()
+
+
+def _note_dict(note: ProjectNote) -> dict:
+    return {
+        "id": note.id,
+        "project_id": note.project_id,
+        "body": note.body,
+        "created_at": note.created_at,
+        "updated_at": note.updated_at,
+    }
+
+
+def _reject_duplicate_note(
+    db: Session,
+    project_id: int,
+    stamp,
+    ignore_id: int | None = None,
+) -> None:
+    day = _report_day(stamp)
+    rows = db.scalars(select(ProjectNote).where(ProjectNote.project_id == project_id)).all()
+    for note in rows:
+        if ignore_id is not None and note.id == ignore_id:
+            continue
+        if _report_day(note.created_at) == day:
+            raise AppError(422, "This project already has a note for this day")
+
+
+def list_notes(db: Session, project_id: int, limit: int | None, offset: int) -> dict:
+    project = _require_project(db, project_id)
+    rows = list(
+        db.scalars(
+            select(ProjectNote)
+            .where(ProjectNote.project_id == project.id)
+            .order_by(ProjectNote.created_at.desc(), ProjectNote.id.desc())
+        ).all()
+    )
+    page = rows[offset:] if limit is None else rows[offset:offset + limit]
+    return {
+        "items": [_note_dict(note) for note in page],
+        "total": len(rows),
+        "latest_note_at": rows[0].created_at if rows else None,
+        "latest": _note_dict(rows[0]) if rows else None,
+    }
+
+
+def create_note(db: Session, project_id: int, body: NoteCreate) -> dict:
+    project = _require_project(db, project_id)
+    now = utcnow()
+    stamp = as_utc(body.created_at) if body.created_at is not None else now
+    _reject_duplicate_note(db, project.id, stamp)
+    note = ProjectNote(
+        project_id=project.id,
+        body=body.body,
+        created_at=stamp,
+        updated_at=stamp,
+    )
+    db.add(note)
+    project.updated_at = now
+    db.flush()
+    return _note_dict(note)
+
+
+def _require_note(db: Session, project_id: int, note_id: int):
+    project = _require_project(db, project_id)
+    note = db.get(ProjectNote, note_id)
+    if note is None or note.project_id != project.id:
+        raise AppError(404, "Note not found")
+    return project, note
+
+
+def patch_note(db: Session, project_id: int, note_id: int, body: NotePatch) -> dict:
+    project, note = _require_note(db, project_id, note_id)
+    now = utcnow()
+    note.body = body.body
+    if "created_at" in body.model_fields_set and body.created_at is not None:
+        note.created_at = as_utc(body.created_at)
+    _reject_duplicate_note(db, project.id, note.created_at, ignore_id=note.id)
+    note.updated_at = now
+    project.updated_at = now
+    db.flush()
+    return _note_dict(note)
+
+
+def delete_note(db: Session, project_id: int, note_id: int) -> None:
+    project, note = _require_note(db, project_id, note_id)
+    db.delete(note)
+    project.updated_at = utcnow()
     db.flush()

@@ -278,6 +278,52 @@ def _ensure_resource_resigned() -> None:
         connection.execute(text(f"ALTER TABLE resources ADD COLUMN resigned {boolean}"))
 
 
+def _ensure_project_parent() -> None:
+    from sqlalchemy import inspect, text
+
+    engine = get_engine()
+    projects = _column_names("projects")
+    if projects is not None and "parent_id" not in projects:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "ALTER TABLE projects ADD COLUMN parent_id "
+                    "INTEGER REFERENCES projects(id) ON DELETE CASCADE"
+                )
+            )
+    if projects is not None:
+        indexes = {index["name"] for index in inspect(engine).get_indexes("projects")}
+        if "ix_projects_parent_id" not in indexes and "parent_id" in _column_names("projects"):
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_projects_parent_id ON projects (parent_id)"
+                    )
+                )
+    reports = _column_names("project_status_reports")
+    if reports is not None and "sub_project_id" not in reports:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "ALTER TABLE project_status_reports ADD COLUMN sub_project_id "
+                    "INTEGER REFERENCES projects(id) ON DELETE SET NULL"
+                )
+            )
+    if reports is not None:
+        indexes = {index["name"] for index in inspect(engine).get_indexes("project_status_reports")}
+        if (
+            "ix_project_status_reports_sub_project_id" not in indexes
+            and "sub_project_id" in (_column_names("project_status_reports") or set())
+        ):
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_project_status_reports_sub_project_id "
+                        "ON project_status_reports (sub_project_id)"
+                    )
+                )
+
+
 def init_db() -> None:
     ensure_postgres_database()
     Base.metadata.create_all(get_engine())
@@ -288,4 +334,5 @@ def init_db() -> None:
     _ensure_all_sections()
     _ensure_resource_resigned()
     _ensure_resource_company_email()
+    _ensure_project_parent()
     _seed_companies()

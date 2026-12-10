@@ -22,6 +22,7 @@ import {
 } from '../api.js';
 import ChoiceCombobox from '../components/ViewCombobox.jsx';
 import ProjectUsersDialog, { UsersButton } from './ProjectUsersDialog.jsx';
+import SubActivityDialog from './SubActivityDialog.jsx';
 import { pmoReportStatus } from './reportTone.js';
 
 const emptyForm = {
@@ -405,7 +406,11 @@ function ProjectRow({
 }) {
   const noPmo = !row.reports_with_pmo;
   const reportStatus = noPmo ? '' : pmoReportStatus(row);
-  const rowClass = noPmo ? 'project-row--no-pmo' : (reportStatus ? `project-row--report-${reportStatus}` : undefined);
+  const isSub = Boolean(row.parent_id);
+  const rowClass = [
+    noPmo ? 'project-row--no-pmo' : (reportStatus ? `project-row--report-${reportStatus}` : ''),
+    isSub ? 'project-row--sub' : '',
+  ].filter(Boolean).join(' ') || undefined;
   const listedViews = [...(row.groups || [])].filter((item) => !viewIds || viewIds.has(item.id));
 
   function onContextMenu(event) {
@@ -424,11 +429,13 @@ function ProjectRow({
     <tr className={rowClass} onContextMenu={onContextMenu}>
       {canArrange ? (
         <td className="drag-col">
-          <DragHandle
-            name={row.name}
-            onDragStart={(event) => onDragStart(event, row.id)}
-            onDragEnd={onDragEnd}
-          />
+          {isSub ? null : (
+            <DragHandle
+              name={row.name}
+              onDragStart={(event) => onDragStart(event, row.id)}
+              onDragEnd={onDragEnd}
+            />
+          )}
         </td>
       ) : null}
       <td className="name-col">
@@ -436,6 +443,13 @@ function ProjectRow({
           <button type="button" className="link project-name" onClick={() => onOpen(row.id)}>{row.name}</button>
           {noPmo ? <span className="flag flag--no-pmo" title="Not reporting with PMO">No PMO</span> : null}
         </span>
+      </td>
+      <td className="subs-col">
+        {row.sub_activity_count > 0 ? (
+          row.sub_activity_count === 1 ? '1 sub-activity' : `${row.sub_activity_count} sub-activities`
+        ) : (
+          <span className="muted">—</span>
+        )}
       </td>
       <td className="desc-cell" title={row.description || undefined}>
         {row.description ? <div className="desc-clamp">{row.description}</div> : <span className="muted">—</span>}
@@ -468,7 +482,7 @@ function ProjectRow({
       </td>
       {canEdit ? (
         <td className="archive-col">
-          {row.status === 'completed' && !row.archived ? (
+          {!isSub && row.status === 'completed' && !row.archived ? (
             <button
               type="button"
               className="btn btn--ghost btn--icon"
@@ -523,6 +537,7 @@ export default function ProjectsPage({
   const [sectionMenu, setSectionMenu] = useState(null);
   const [loading, setLoading] = useState(true);
   const [usersProject, setUsersProject] = useState(null);
+  const [editingSub, setEditingSub] = useState(null);
   const [person, setPerson] = useState(null);
   const requestId = useRef(0);
   const dialogRef = useRef(null);
@@ -852,7 +867,9 @@ export default function ProjectsPage({
     if (sectionId != null && !section) return;
     const previous = rows;
     setRows((current) => current.map((item) => (
-      item.id === projectId ? withPlacement(item, openGroupId, section) : item
+      item.id === projectId || item.parent_id === projectId
+        ? withPlacement(item, openGroupId, section)
+        : item
     )));
     try {
       if (openGroupId) await setProjectSection(projectId, openGroupId, sectionId);
@@ -1001,22 +1018,23 @@ export default function ProjectsPage({
             ? 'No projects in this group.'
             : 'No projects yet.';
 
+  const projects = rows.filter((row) => !row.parent_id);
   const grouped = Boolean((openGroupId || allMode) && sections.length > 0);
   const canArrange = Boolean(canEdit && grouped && !appliedQ);
   const canReorderSections = Boolean(canEdit && grouped && !appliedQ && sections.length > 1);
   const canPickSection = Boolean(canEdit && grouped);
   const knownSectionIds = new Set(sections.map((item) => item.id));
   const looseRows = grouped
-    ? rows.filter((row) => placedSectionId(row, openGroupId, knownSectionIds) == null)
+    ? projects.filter((row) => placedSectionId(row, openGroupId, knownSectionIds) == null)
     : [];
   const visibleSections = grouped
     ? sections.filter((section) => (
-      !appliedQ || rows.some((row) => placedSectionId(row, openGroupId, knownSectionIds) === section.id)
+      !appliedQ || projects.some((row) => placedSectionId(row, openGroupId, knownSectionIds) === section.id)
     ))
     : [];
   const showLoose = grouped && (!appliedQ || looseRows.length > 0);
-  const columnCount = 5 + (canEdit ? 1 : 0) + (canArrange ? 1 : 0);
-  const showEmpty = !loading && rows.length === 0 && (!grouped || Boolean(appliedQ));
+  const columnCount = 6 + (canEdit ? 1 : 0) + (canArrange ? 1 : 0);
+  const showEmpty = !loading && projects.length === 0 && (!grouped || Boolean(appliedQ));
 
   function renderProject(row) {
     return (
@@ -1025,11 +1043,11 @@ export default function ProjectsPage({
         row={row}
         canEdit={canEdit}
         canArrange={canArrange}
-        canPickSection={canPickSection}
+        canPickSection={canPickSection && !row.parent_id}
         sectionId={placedSectionId(row, openGroupId, knownSectionIds)}
         onOpenMenu={setSectionMenu}
         labelFor={labelFor}
-        onOpen={onOpenProject}
+        onOpen={row.parent_id ? () => setEditingSub(row) : onOpenProject}
         onOpenUsers={openUsers}
         onArchive={onArchive}
         onSelectGroup={selectListedView}
@@ -1250,6 +1268,7 @@ export default function ProjectsPage({
             <tr>
               {canArrange ? <th className="drag-col"><span className="sr-only">Move</span></th> : null}
               <th className="name-col">Name</th>
+              <th className="subs-col">Sub-activities</th>
               <th className="desc-cell">Description</th>
               <th className="views-cell">Views</th>
               <th className="people-col">People</th>
@@ -1264,7 +1283,7 @@ export default function ProjectsPage({
                   <SectionGroup
                     key={section.id}
                     section={section}
-                    rows={rows.filter((row) => placedSectionId(row, openGroupId, knownSectionIds) === section.id)}
+                    rows={projects.filter((row) => placedSectionId(row, openGroupId, knownSectionIds) === section.id)}
                     columnCount={columnCount}
                     canEdit={canEdit}
                     dropOver={dropKey === section.id}
@@ -1291,19 +1310,36 @@ export default function ProjectsPage({
                   />
                 ) : null}
               </>
-            ) : rows.map((row) => renderProject(row))}
+            ) : projects.map((row) => renderProject(row))}
           </tbody>
         </table>
       )}
+      {editingSub ? (
+        <SubActivityDialog
+          key={editingSub.id}
+          activity={editingSub}
+          lifecycle={lifecycle}
+          canEdit={canEdit}
+          onClose={() => setEditingSub(null)}
+          onSaved={(saved) => {
+            setRows((current) => current.map((row) => (
+              row.id === saved.id
+                ? { ...row, name: saved.name, description: saved.description, status: saved.status }
+                : row
+            )));
+            setEditingSub(null);
+          }}
+        />
+      ) : null}
       {usersProject ? (
         <ProjectUsersDialog
           project={usersProject}
-          canEdit={canEdit}
+          canEdit={canEdit && !usersProject.parent_id}
           onClose={() => setUsersProject(null)}
           onUpdated={(next) => {
             setUsersProject(next);
             setRows((current) => current.map((row) => (
-              row.id === next.id
+              row.id === next.id || row.parent_id === next.id
                 ? { ...row, assignment_count: next.assignment_count, resource_count: next.resource_count }
                 : row
             )));

@@ -35,6 +35,8 @@ export default function ArchivePage({ canEdit, onOpenProject }) {
     }
   }
 
+  const projects = rows.filter((row) => !row.parent_id);
+
   return (
     <>
       <header className="main-header">
@@ -58,40 +60,39 @@ export default function ArchivePage({ canEdit, onOpenProject }) {
           />
         </label>
       </div>
-      {loading ? <p className="muted">Loading…</p> : rows.length === 0 ? (
+      {loading ? <p className="muted">Loading…</p> : projects.length === 0 ? (
         <p className="empty">{q.trim() ? 'No archived projects match.' : 'Archive a completed project and it will show up here.'}</p>
       ) : (
         <table className="data">
           <thead>
             <tr>
               <th>Name</th>
-              <th>Labels</th>
+              <th>Sub-activities</th>
               <th>People</th>
               {canEdit ? <th /> : null}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {projects.map((row) => (
               <tr key={row.id}>
                 <td>
                   <button type="button" className={`link ${reportToneClass(row)}`} onClick={() => onOpenProject(row.id)}>
                     {row.name}
                   </button>
-                  {row.description ? <div className="desc-clamp muted">{row.description}</div> : null}
                 </td>
                 <td>
-                  {row.tags.length === 0 ? <span className="muted">—</span> : (
-                    <ul className="label-list">
-                      {row.tags.map((tag) => (
-                        <li key={tag.id} className="label-chip label-chip--static" title={tag.title}>{tag.name}</li>
-                      ))}
-                    </ul>
+                  {row.sub_activity_count > 0 ? (
+                    row.sub_activity_count === 1 ? '1 sub-activity' : `${row.sub_activity_count} sub-activities`
+                  ) : (
+                    <span className="muted">—</span>
                   )}
                 </td>
                 <td>{row.resource_count}</td>
                 {canEdit ? (
                   <td className="row-actions">
-                    <button type="button" className="btn btn--secondary btn--sm" onClick={() => restore(row)}>Restore</button>
+                    {row.parent_id ? null : (
+                      <button type="button" className="btn btn--secondary btn--sm" onClick={() => restore(row)}>Restore</button>
+                    )}
                   </td>
                 ) : null}
               </tr>
