@@ -1,3 +1,5 @@
+from collections import defaultdict
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
@@ -6,7 +8,10 @@ from app.clock import utcnow
 from app.errors import AppError
 from app.locations import LOCATIONS
 from app.models import Company, Department, Designation, Project, ProjectResource, Resource, ResourceCompany
+from app.roles import PROJECT_ROLES
 from app.schemas import ResourcePatch, ResourceWrite
+
+ROLE_LABELS = dict(PROJECT_ROLES)
 
 
 def _resource_options():
@@ -264,3 +269,66 @@ def delete_resource(db: Session, resource_id: int) -> None:
     row = _require(db, resource_id)
     db.delete(row)
     db.flush()
+
+
+def _report_assignments(row: Resource) -> list[dict]:
+    assignments = []
+    for link in row.assignments:
+        project = link.project
+        if project.archived:
+            continue
+        assignments.append(
+            {
+                "project_id": project.id,
+                "project_name": project.name,
+                "project_role": link.project_role,
+                "project_role_label": ROLE_LABELS.get(link.project_role, link.project_role),
+                "utilization_percent": int(link.utilization_percent),
+            }
+        )
+    assignments.sort(key=lambda item: (item["project_name"].lower(), item["project_id"]))
+    return assignments
+
+
+def _report_person(row: Resource) -> dict:
+    designation = row.designation
+    assignments = _report_assignments(row)
+    return {
+        "id": row.id,
+        "name": row.name,
+        "email": row.email,
+        "location": row.location,
+        "designation_name": "" if designation is None else designation.name,
+        "companies": [
+            {"id": company["id"], "name": company["name"]}
+            for company in _company_payloads(row)
+        ],
+        "utilization_percent": sum(item["utilization_percent"] for item in assignments),
+        "assignments": assignments,
+    }
+
+
+def resource_report(db: Session, *, resigned: bool = False) -> dict:
+    rows = db.scalars(
+        select(Resource)
+        .options(
+            *_resource_options(),
+            joinedload(Resource.assignments).joinedload(ProjectResource.project),
+        )
+        .where(Resource.resigned.is_(resigned))
+        .order_by(func.lower(Resource.name), Resource.id)
+    ).unique().all()
+    grouped: dict[int, list[dict]] = defaultdict(list)
+    departments: dict[int, Department] = {}
+    for row in rows:
+        departments[row.department_id] = row.department
+        grouped[row.department_id].append(_report_person(row))
+    ordered = sorted(departments.values(), key=lambda item: (item.name.lower(), item.id))
+    return {
+        "resigned": resigned,
+        "departments": [
+            {"id": department.id, "name": department.name, "people": grouped[department.id]}
+            for department in ordered
+            if grouped[department.id]
+        ],
+    }

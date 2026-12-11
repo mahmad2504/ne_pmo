@@ -8,6 +8,7 @@ import {
   listLocations,
   listResources,
 } from '../api.js';
+import ExportResourcesDialog from './ExportResourcesDialog.jsx';
 import ResourceFormDialog from './ResourceFormDialog.jsx';
 
 function projectCountLabel(count) {
@@ -74,6 +75,7 @@ export default function ResourcesPage({ canEdit, onOpenProjects, resignedOnly = 
   const [location, setLocation] = useState('');
   const [projectCount, setProjectCount] = useState('');
   const [formOpen, setFormOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [editingPerson, setEditingPerson] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -207,11 +209,16 @@ export default function ResourcesPage({ canEdit, onOpenProjects, resignedOnly = 
             ? 'People who have left, with the same department, job title, and project history.'
             : 'People in the directory, with a department, job title, email, location, and the companies they are onboarded with.'}</p>
         </div>
-        {canEdit && !resignedOnly ? (
-          <button type="button" className="btn btn--primary" onClick={beginCreate} disabled={departments.length === 0}>
-            Add person
+        <div className="header-actions">
+          <button type="button" className="btn btn--secondary" onClick={() => setExportOpen(true)}>
+            Export reports
           </button>
-        ) : null}
+          {canEdit && !resignedOnly ? (
+            <button type="button" className="btn btn--primary" onClick={beginCreate} disabled={departments.length === 0}>
+              Add person
+            </button>
+          ) : null}
+        </div>
       </header>
       {error ? <p className="banner" role="alert">{error}</p> : null}
       {departments.length > 0 && departmentCounts ? (
@@ -299,6 +306,9 @@ export default function ResourcesPage({ canEdit, onOpenProjects, resignedOnly = 
       </div>
       {canEdit && !resignedOnly && departments.length === 0 ? (
         <p className="empty">Add a department before adding a person.</p>
+      ) : null}
+      {exportOpen ? (
+        <ExportResourcesDialog resigned={resignedOnly} onClose={() => setExportOpen(false)} />
       ) : null}
       {canEdit && formOpen ? (
         <ResourceFormDialog

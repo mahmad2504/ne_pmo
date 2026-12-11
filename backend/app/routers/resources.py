@@ -8,6 +8,7 @@ from app.schemas import ResourceOut, ResourcePatch, ResourceWrite
 from app.services import resources as service
 
 router = APIRouter(prefix="/api/resources", tags=["resources"])
+report_router = APIRouter(prefix="/api/resource-report", tags=["resource-report"])
 
 
 @router.get("", response_model=list[ResourceOut], dependencies=[Depends(require_reader)])
@@ -31,6 +32,11 @@ def list_resources(
         resigned_only=resigned_only,
         project_count=project_count,
     )
+
+
+@report_router.get("", dependencies=[Depends(require_reader)])
+def get_resource_report(resigned: bool = False, db: Session = Depends(get_db, scope="function")):
+    return service.resource_report(db, resigned=resigned)
 
 
 @router.get("/{resource_id}", response_model=ResourceOut, dependencies=[Depends(require_reader)])

@@ -76,6 +76,7 @@ def health():
 
 
 app.include_router(resources.router)
+app.include_router(resources.report_router)
 app.include_router(projects.router)
 app.include_router(portfolio_report.router)
 app.include_router(project_groups.router)

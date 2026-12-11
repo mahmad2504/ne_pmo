@@ -191,3 +191,9 @@ export const listProjectRoles = () => api('/api/project-roles');
 export const listLocations = () => api('/api/locations');
 export const listLifecycle = () => api('/api/lifecycle');
 export const portfolioReport = () => api('/api/portfolio-report');
+export const resourceReport = ({ resigned = false } = {}) => {
+  const query = new URLSearchParams();
+  if (resigned) query.set('resigned', 'true');
+  const suffix = query.toString();
+  return api(`/api/resource-report${suffix ? `?${suffix}` : ''}`);
+};

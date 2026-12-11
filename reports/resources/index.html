@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Engineering Resources Overview</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #5c6570;
+      --rule: #d8dde3;
+      --paper: #ffffff;
+      --wash: #f4f6f8;
+      --navy: #16324f;
+      --navy-2: #1e4a73;
+      --gold: #c9a227;
+      --sw: #0f766e;
+      --dv: #4338ca;
+      --ai: #0369a1;
+      --na: #15803d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #e8ecef;
+      font: 15px/1.55 "Calibri", "Segoe UI", Arial, sans-serif;
+    }
+    a { color: var(--navy-2); }
+    .page {
+      max-width: 1080px;
+      margin: 28px auto 48px;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+    }
+    header.mast {
+      background: linear-gradient(120deg, #0f2740 0%, #1e4a73 58%, #0f766e 100%);
+      color: #fff;
+      padding: 32px 40px 28px;
+      border-bottom: 5px solid var(--gold);
+    }
+    .eyebrow {
+      margin: 0;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      opacity: 0.78;
+    }
+    header.mast h1 {
+      margin: 8px 0 8px;
+      font-size: 32px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+    header.mast .sub { margin: 0; font-size: 15.5px; line-height: 1.45; opacity: 0.92; }
+    .body { padding: 22px 40px 40px; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin: 0 0 8px;
+    }
+    .kpi {
+      border: 1px solid var(--rule);
+      border-left: 6px solid var(--navy);
+      padding: 6px 14px 7px;
+      background: #eef4fb;
+    }
+    .kpi.teal { border-left-color: var(--sw); background: #f0fdfa; }
+    .kpi b {
+      display: block;
+      font-size: 30px;
+      font-weight: 700;
+      color: var(--navy);
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi.teal b { color: var(--sw); }
+    .kpi span {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+    h2 {
+      margin: 28px 0 12px;
+      padding: 8px 0 8px 12px;
+      border-left: 5px solid var(--navy-2);
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--navy-2);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--rule);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 600;
+      background: var(--wash);
+    }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tr.total td { font-weight: 700; background: #f7fafc; }
+    .notes { color: var(--muted); font-size: 13.5px; }
+    .dist-row { display: flex; align-items: center; gap: 12px; }
+    .bar {
+      flex: 1;
+      min-width: 72px;
+      height: 8px;
+      background: var(--wash);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .bar > span { display: block; height: 100%; background: var(--navy-2); }
+    .pct {
+      min-width: 3.4em;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    p.section-note {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    p.disclaimer {
+      margin: 28px 0 0;
+      padding-top: 14px;
+      border-top: 1px solid var(--rule);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .tag.sw { background: var(--sw); }
+    .tag.dv { background: var(--dv); }
+    .tag.ai { background: var(--ai); }
+    .tag.na { background: var(--na); }
+    .tag a { color: #fff; text-decoration: none; }
+    @media (max-width: 860px) {
+      .page { margin: 0; border: 0; }
+      header.mast, .body { padding-left: 18px; padding-right: 18px; }
+      header.mast h1 { font-size: 26px; }
+      .kpis { grid-template-columns: 1fr 1fr; }
+      th, td { padding: 8px 6px; }
+      .bar { min-width: 40px; }
+      .dist-row { gap: 8px; }
+    }
+    @media print {
+      body { background: #fff; }
+      .page { margin: 0; border: 0; max-width: none; }
+      a { text-decoration: none; }
+      header.mast, th, .kpi, .tag, .bar, .bar > span { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    }
+</style>
+</head>
+<body>
+  <div class="page">
+    <header class="mast">
+      <p class="eyebrow">PM Tool</p>
+      <h1>Engineering Resources Overview</h1>
+      <p class="sub">Week 50 · 11 Dec 2026</p>
+    </header>
+    <div class="body">
+      <div class="kpis">
+        <div class="kpi"><b>301</b><span>People</span></div>
+        <div class="kpi teal"><b>6</b><span>Departments</span></div>
+        <div class="kpi"><b>3</b><span>Locations</span></div>
+        <div class="kpi"><b>123</b><span>No projects</span></div>
+      </div>
+      <h2>Departments</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Departments</th>
+            <th class="num">People</th>
+            <th class="num">Projects</th>
+            <th class="num">No projects</th>
+            <th>Workforce share</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="tag sw"><a href="resource-report%20Analog%20Design.html">Analog Design</a></span></td>
+            <td class="num">18</td>
+            <td class="num">11</td>
+            <td class="num">6</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:6.0%"></span></span><span class="pct">6.0%</span></div></td>
+          </tr><tr>
+            <td><span class="tag dv"><a href="resource-report%20Hardware.html">Hardware</a></span></td>
+            <td class="num">155</td>
+            <td class="num">34</td>
+            <td class="num">86</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:51.5%"></span></span><span class="pct">51.5%</span></div></td>
+          </tr><tr>
+            <td><span class="tag ai"><a href="resource-report%20IT.html">IT</a></span></td>
+            <td class="num">21</td>
+            <td class="num">2</td>
+            <td class="num">3</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:7.0%"></span></span><span class="pct">7.0%</span></div></td>
+          </tr><tr>
+            <td><span class="tag na"><a href="resource-report%20Physical%20Design.html">Physical Design</a></span></td>
+            <td class="num">33</td>
+            <td class="num">13</td>
+            <td class="num">7</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:11.0%"></span></span><span class="pct">11.0%</span></div></td>
+          </tr><tr>
+            <td><span class="tag sw"><a href="resource-report%20PMO.html">PMO</a></span></td>
+            <td class="num">3</td>
+            <td class="num">0</td>
+            <td class="num">3</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:1.0%"></span></span><span class="pct">1.0%</span></div></td>
+          </tr><tr>
+            <td><span class="tag dv"><a href="resource-report%20Software.html">Software</a></span></td>
+            <td class="num">71</td>
+            <td class="num">23</td>
+            <td class="num">18</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:23.6%"></span></span><span class="pct">23.6%</span></div></td>
+          </tr>
+          <tr class="total">
+            <td>Total</td>
+            <td class="num">301</td>
+            <td class="num">65</td>
+            <td class="num">123</td>
+            <td class="num">100.0%</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="section-note">Workforce share is each department’s portion of the people in this export.</p>
+      <h2>Locations</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Locations</th>
+            <th class="num">People</th>
+            <th>Share</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>ISB</td>
+            <td class="num">127</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:42.2%"></span></span><span class="pct">42.2%</span></div></td>
+          </tr><tr>
+            <td>KHI</td>
+            <td class="num">127</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:42.2%"></span></span><span class="pct">42.2%</span></div></td>
+          </tr><tr>
+            <td>LHR</td>
+            <td class="num">45</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:15.0%"></span></span><span class="pct">15.0%</span></div></td>
+          </tr><tr>
+            <td>No location</td>
+            <td class="num">2</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:0.7%"></span></span><span class="pct">0.7%</span></div></td>
+          </tr>
+          <tr class="total">
+            <td>Total</td>
+            <td class="num">301</td>
+            <td class="num">100.0%</td>
+          </tr>
+        </tbody>
+      </table>
+      <h2>Companies</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Companies</th>
+            <th class="num">People</th>
+            <th>Share</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Altera</td>
+            <td class="num">33</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:11.0%"></span></span><span class="pct">11.0%</span></div></td>
+          </tr><tr>
+            <td>Arm</td>
+            <td class="num">52</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:17.3%"></span></span><span class="pct">17.3%</span></div></td>
+          </tr><tr>
+            <td>Danger Devices</td>
+            <td class="num">3</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:1.0%"></span></span><span class="pct">1.0%</span></div></td>
+          </tr><tr>
+            <td>Zero Systems</td>
+            <td class="num">3</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:1.0%"></span></span><span class="pct">1.0%</span></div></td>
+          </tr>
+          <tr class="total">
+            <td>Onboarded</td>
+            <td class="num">80</td>
+            <td class="num">26.6%</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="section-note">A person may be onboarded with more than one company. Share is the portion of people in this export.</p>
+      <p class="disclaimer">Disclaimer. This report was produced by AI-assisted software and may contain errors. Please report any discrepancy you find.</p>
+    </div>
+  </div>
+</body>
+</html>
