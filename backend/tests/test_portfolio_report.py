@@ -1,0 +1,177 @@
+from tests.conftest import create_department, create_person, create_project
+
+from app.services.portfolio_report import combine_resources
+
+
+def test_combine_resources_sums_the_same_person():
+    rows = combine_resources(
+        [{"id": 1, "name": "Ada", "department_name": "Software", "utilization_percent": 60}],
+        [
+            {"id": 1, "name": "Ada", "department_name": "Software", "utilization_percent": 40},
+            {"id": 2, "name": "Grace", "department_name": "Hardware", "utilization_percent": 100},
+        ],
+    )
+    assert rows == [
+        {"id": 1, "name": "Ada", "department_name": "Software", "utilization_percent": 100},
+        {"id": 2, "name": "Grace", "department_name": "Hardware", "utilization_percent": 100},
+    ]
+
+
+def test_portfolio_report_nests_views_and_skips_closed_work(client):
+    department = create_department(client)
+    ada = create_person(client, name="Ada Lovelace", email="ada@example.com", department_id=department["id"])
+    grace = create_person(client, name="Grace Hopper", email="grace@example.com", department_id=department["id"])
+    companies = client.post(
+        "/api/view-sets",
+        json={"name": "Companies", "description": "Customer programs"},
+    )
+    assert companies.status_code == 201, companies.text
+    altera = client.post(
+        "/api/project-groups",
+        json={"name": "Altera", "description": "FPGA work", "view_set_id": companies.json()["id"]},
+    )
+    software = client.post(
+        "/api/project-groups",
+        json={"name": "Software", "view_set_id": companies.json()["id"]},
+    )
+    loose = client.post("/api/project-groups", json={"name": "Bench"})
+    assert altera.status_code == 201 and software.status_code == 201 and loose.status_code == 201
+
+    nimbus = create_project(
+        client,
+        name="Nimbus",
+        description="Parent chip",
+        status="in_progress",
+        group_ids=[altera.json()["id"], software.json()["id"]],
+        reports_with_pmo=True,
+        report_cadence_days=7,
+    )
+    for person, utilization in ((ada, 60), (grace, 40)):
+        assigned = client.post(
+            f"/api/projects/{nimbus['id']}/resources",
+            json={"resource_id": person["id"], "utilization_percent": utilization},
+        )
+        assert assigned.status_code == 200, assigned.text
+    bring_up = client.post(
+        f"/api/projects/{nimbus['id']}/sub-projects",
+        json={"name": "Bring-up", "description": "Board bring-up", "status": "in_progress"},
+    )
+    skipped = client.post(
+        f"/api/projects/{nimbus['id']}/sub-projects",
+        json={"name": "Draft work", "status": "assessment"},
+    )
+    assert bring_up.status_code == 201 and skipped.status_code == 201
+    stale = client.post(
+        f"/api/projects/{nimbus['id']}/status-reports",
+        json={
+            "body": "<p>Board is up</p><p>Still blocked</p>",
+            "created_at": "2020-01-01T00:00:00Z",
+            "flag": "risk",
+            "sub_project_id": bring_up.json()["id"],
+        },
+    )
+    assert stale.status_code == 201, stale.text
+
+    radio = create_project(
+        client,
+        name="Radio",
+        description=None,
+        status="in_progress",
+        group_ids=[software.json()["id"]],
+        reports_with_pmo=True,
+    )
+    fresh = client.post(
+        f"/api/projects/{radio['id']}/status-reports",
+        json={"body": "On track"},
+    )
+    assert fresh.status_code == 201, fresh.text
+
+    quiet = create_project(
+        client,
+        name="Quiet",
+        status="in_progress",
+        group_ids=[altera.json()["id"]],
+        reports_with_pmo=False,
+    )
+    draft = create_project(
+        client,
+        name="Draft",
+        status="assessment",
+        group_ids=[altera.json()["id"]],
+    )
+    old = create_project(
+        client,
+        name="Old",
+        status="completed",
+        group_ids=[altera.json()["id"]],
+    )
+    archived = client.post(f"/api/projects/{old['id']}/archive")
+    assert archived.status_code == 200, archived.text
+    bench = create_project(
+        client,
+        name="Bench rig",
+        status="closing",
+        group_ids=[loose.json()["id"]],
+        reports_with_pmo=True,
+    )
+    assert draft["status"] == "assessment"
+    assert quiet["id"] and bench["id"]
+
+    client.set_roles(["user"])
+    report = client.get("/api/portfolio-report")
+    assert report.status_code == 200, report.text
+    body = report.json()
+    assert [group["name"] for group in body["groups"]] == ["Companies", "Workstreams"]
+    assert body["groups"][0]["description"] == "Customer programs"
+    assert body["groups"][1]["description"] is None
+
+    companies_group = body["groups"][0]
+    by_name = {view["name"]: view for view in companies_group["views"]}
+    assert list(by_name) == ["Altera", "Software"]
+
+    altera_view = by_name["Altera"]
+    assert altera_view["project_count"] == 2
+    assert [project["name"] for project in altera_view["projects"]] == ["Nimbus", "Quiet"]
+    nimbus_row = altera_view["projects"][0]
+    assert nimbus_row["description"] == "Parent chip"
+    assert nimbus_row["status_label"] == "In Progress"
+    assert nimbus_row["views"] == [
+        {"id": altera.json()["id"], "name": "Altera"},
+        {"id": software.json()["id"], "name": "Software"},
+    ]
+    assert nimbus_row["status_text"] is None
+    assert [
+        (person["name"], person["department_name"], person["utilization_percent"])
+        for person in nimbus_row["resources"]
+    ] == [
+        ("Ada Lovelace", "Engineering", 60),
+        ("Grace Hopper", "Engineering", 40),
+    ]
+    assert [sub["name"] for sub in nimbus_row["sub_projects"]] == ["Bring-up"]
+    child = nimbus_row["sub_projects"][0]
+    assert child["status_text"] == "Board is up\nStill blocked"
+    assert child["flag"] == "risk"
+    assert child["flag_label"] == "Risk"
+    assert child["stale"] is True
+    assert altera_view["projects"][1]["status_text"] == "Status not available. Reporting is not with PMO."
+    assert altera_view["projects"][1]["views"] == [{"id": altera.json()["id"], "name": "Altera"}]
+
+    software_view = by_name["Software"]
+    assert [project["name"] for project in software_view["projects"]] == ["Nimbus", "Radio"]
+    assert software_view["projects"][0]["views"] == nimbus_row["views"]
+    assert software_view["projects"][1]["views"] == [{"id": software.json()["id"], "name": "Software"}]
+    radio_row = software_view["projects"][1]
+    assert radio_row["status_text"] == "On track"
+    assert radio_row["stale"] is False
+    assert radio_row["sub_projects"] == []
+
+    shared = {person["id"] for person in altera_view["engineers"]} & {
+        person["id"] for person in software_view["engineers"]
+    }
+    assert ada["id"] in shared
+    everyone = {person["id"] for view in companies_group["views"] for person in view["engineers"]}
+    assert everyone == {ada["id"], grace["id"]}
+
+    loose_group = body["groups"][1]
+    assert loose_group["views"][0]["name"] == "Bench"
+    assert loose_group["views"][0]["projects"][0]["status_label"] == "Closing"

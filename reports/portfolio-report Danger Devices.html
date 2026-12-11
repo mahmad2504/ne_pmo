@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project report — Danger Devices</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #5c6570;
+      --rule: #d8dde3;
+      --paper: #ffffff;
+      --wash: #f4f6f8;
+      --navy: #16324f;
+      --navy-2: #1e4a73;
+      --gold: #c9a227;
+      --sw: #0f766e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #e8ecef;
+      font: 15px/1.55 "Calibri", "Segoe UI", Arial, sans-serif;
+    }
+    .page {
+      max-width: 920px;
+      margin: 28px auto 48px;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+    }
+    .page > header {
+      position: relative;
+      background: linear-gradient(120deg, #0f2740 0%, #1e4a73 58%, #0f766e 100%);
+      color: #fff;
+      padding: 28px 36px 24px;
+      border-bottom: 5px solid var(--gold);
+    }
+    .page > header p {
+      margin: 0;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.78;
+    }
+    .page > header h1 {
+      margin: 8px 0 6px;
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .page > header .sub {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.45;
+      opacity: 0.9;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+    button.print {
+      position: absolute;
+      top: 22px;
+      right: 28px;
+      background: transparent;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      padding: 6px 12px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .body { padding: 28px 36px 40px; }
+    .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 18px; }
+    .kpi { border: 1px solid var(--rule); border-left: 6px solid var(--navy); padding: 14px 16px; background: #eef4fb; }
+    .kpi.teal { border-left-color: var(--sw); background: #f0fdfa; }
+    .kpi b { display: block; font-size: 28px; font-weight: 600; color: var(--navy); line-height: 1.1; }
+    .kpi.teal b { color: var(--sw); }
+    .kpi span { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+    p.disclaimer { margin: 18px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { border-bottom: 1px solid var(--rule); padding: 9px 10px; text-align: left; vertical-align: top; }
+    th {
+      background: var(--navy);
+      color: #fff;
+      font-weight: 600;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border-bottom: 0;
+    }
+    td.res { width: 1%; white-space: nowrap; }
+    td.state { width: 1%; white-space: nowrap; }
+    td.st { width: 28%; }
+    table.family { border-top: 4px solid var(--navy); }
+    table.family td.st.st-not-pmo { background: #fff4d6; color: #7a4e00; font-weight: 600; box-shadow: inset 4px 0 0 #b45309; }
+    table.family td.st.st-reported { background: #f0fdf4; color: #3f6b4e; font-weight: 600; box-shadow: inset 4px 0 0 #86efac; }
+    table.family td.st.st-stale { background: #fef2f2; color: #9f1239; font-weight: 600; box-shadow: inset 4px 0 0 #fca5a5; }
+    .status-stack { display: flex; flex-direction: column; }
+    .status-main { white-space: pre-wrap; }
+    .status-week-note { margin: 8px 0 0; font-size: 12px; font-weight: 400; }
+    .work-risk-mark { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+    tbody tr:nth-child(even) { background: var(--wash); }
+    tbody tr:not(.sub) td:first-child { font-weight: 600; }
+    .view-labels { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .tag.sw { background: #ccfbf1; color: #115e59; }
+    .tag.dv { background: #e0e7ff; color: #3730a3; }
+    .tag.ai { background: #e0f2fe; color: #075985; }
+    .tag.na { background: #dcfce7; color: #166534; }
+    tr.sub { display: none; }
+    tr.sub.is-open { display: table-row; }
+    button.expand, button.expand-all, button.collapse-all {
+      background: transparent;
+      color: var(--navy-2);
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 600;
+      text-align: left;
+    }
+    button.expand { display: block; margin: 2px 0 0; font-size: 12px; }
+    button.count-btn {
+      border: 0;
+      padding: 0;
+      background: none;
+      color: var(--navy-2);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .shared-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 39, 64, 0.45);
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 48px 16px;
+      z-index: 20;
+    }
+    .shared-backdrop[hidden] { display: none; }
+    .sheet {
+      width: min(720px, 100%);
+      max-height: calc(100vh - 96px);
+      overflow: auto;
+      background: #fff;
+      border: 1px solid var(--rule);
+    }
+    .sheet > header {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      background: var(--navy);
+      color: #fff;
+      padding: 16px 20px;
+      border-bottom: 4px solid var(--gold);
+    }
+    .sheet h2 {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      color: #fff;
+      font-size: 18px;
+      letter-spacing: 0;
+      text-transform: none;
+    }
+    button.shared-close {
+      background: transparent;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      padding: 6px 12px;
+      cursor: pointer;
+      font: inherit;
+    }
+    table.project-people { margin: 0; }
+    table.project-people th.num, table.project-people td.num {
+      text-align: right;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    table.project-people tbody tr td:first-child { font-size: 15px; font-weight: 600; }
+    table.project-people .shared-person-type { color: var(--muted); font-size: 12px; font-weight: 500; }
+    .sub-toggle { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+    button.expand-all, button.collapse-all { border: 1px solid var(--navy-2); padding: 6px 12px; color: var(--navy); font-size: 13px; }
+    .sub-name { padding-left: 22px; color: var(--muted); font-weight: 400; }
+    @media (max-width: 720px) {
+      .page { margin: 0; border: 0; }
+      .page > header, .body { padding: 20px; }
+      .kpis { grid-template-columns: 1fr; }
+      button.print { position: static; display: inline-block; margin-top: 12px; }
+    }
+    @media print {
+      body { background: #fff; }
+      .page { margin: 0; border: 0; max-width: none; }
+      button.print, .sub-toggle, button.expand, .shared-backdrop { display: none; }
+      tr.sub { display: table-row; }
+      .page > header, th, .kpi, td.st, .tag { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    }
+</style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <button class="print" type="button" onclick="window.print()">Print</button>
+      <p>PM Tool · Management briefing</p>
+      <h1>Project report — Danger Devices</h1>
+      <p class="sub">Generated by the PM Tool AI reporting engine. 11 Dec 2026, 12:38. Week 50.</p>
+    </header>
+    <div class="body">
+      <div class="kpis">
+        <div class="kpi"><b>1</b><span>Projects currently tracked</span></div>
+        <div class="kpi teal"><b>3</b><span>Engineering resources (de-duplicated)</span></div>
+      </div>
+      
+      <table class="family">
+        <thead>
+          <tr>
+            <th>Project</th>
+            <th>Description</th>
+            <th>Engineering resources</th>
+            <th>State</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-project="32">
+        <td>DAQ Card for DD</td>
+        <td>Not available.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-32" data-label="DAQ Card for DD">3</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-main">Component placement of CM5, RF, and power sections are completed,<br>QA of schematic and component placement.<br><br>Adding logic analyzer header, JTAG header, and test points for intermediate signals.<br>Pre SI analysis of high speed transceiver completed and RF synthesizer Pre SI analysis is in progress.<br><br>Planned: Post SI analysis and PI analysis after routing and placement.</div></div></td>
+      </tr>
+        </tbody>
+      </table>
+      <p class="disclaimer">Disclaimer. This report was produced by AI-assisted software and may contain errors. Please report any discrepancy you find.</p>
+    </div>
+  </div>
+  <div id="shared-dialog" class="shared-backdrop" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shared-title">
+      <header>
+        <h2 id="shared-title">Resources</h2>
+        <button class="shared-close" type="button">Close</button>
+      </header>
+      <div id="shared-body"></div>
+    </div>
+  </div>
+  <script id="shared-data" type="application/json">{"resources":{"project-32":[{"id":238,"name":"Abdul Wasay","utilization_percent":100,"department":"Analog Design"},{"id":41,"name":"Hamad Asif","utilization_percent":100,"department":"Software"},{"id":255,"name":"Syed Ahmed Jamal","utilization_percent":100,"department":"Physical Design"}]}}</script>
+  <script>
+    function setOpen(button, open) {
+      const row = button.closest('tr');
+      const id = row && row.getAttribute('data-project');
+      if (!id) return;
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const chevron = button.querySelector('.chevron');
+      if (chevron) chevron.textContent = open ? '▼' : '▶';
+      document.querySelectorAll('tr.sub[data-parent="' + id + '"]').forEach((sub) => {
+        sub.classList.toggle('is-open', open);
+      });
+    }
+    document.querySelectorAll('button.expand').forEach((button) => {
+      button.addEventListener('click', () => setOpen(button, button.getAttribute('aria-expanded') !== 'true'));
+    });
+    document.querySelector('.expand-all')?.addEventListener('click', () => {
+      document.querySelectorAll('button.expand').forEach((button) => setOpen(button, true));
+    });
+    document.querySelector('.collapse-all')?.addEventListener('click', () => {
+      document.querySelectorAll('button.expand').forEach((button) => setOpen(button, false));
+    });
+    const dialog = document.getElementById('shared-dialog');
+    const dialogTitle = document.getElementById('shared-title');
+    const dialogBody = document.getElementById('shared-body');
+    const dataNode = document.getElementById('shared-data');
+    const listData = dataNode ? JSON.parse(dataNode.textContent) : { resources: {} };
+    function openResources(key, label) {
+      if (!dialog || !dialogTitle || !dialogBody) return;
+      const people = (listData.resources && listData.resources[key]) || [];
+      dialogTitle.textContent = 'Resources — ' + label;
+      dialogBody.replaceChildren();
+      const table = document.createElement('table');
+      table.className = 'project-people';
+      table.innerHTML = '<thead><tr><th>Name</th><th class="num">Utilization</th></tr></thead>';
+      const tbody = document.createElement('tbody');
+      for (const person of people) {
+        const row = document.createElement('tr');
+        const nameCell = document.createElement('td');
+        nameCell.textContent = person.name;
+        if (person.department) {
+          const type = document.createElement('span');
+          type.className = 'shared-person-type';
+          type.textContent = ' · ' + person.department;
+          nameCell.append(type);
+        }
+        const utilizationCell = document.createElement('td');
+        utilizationCell.className = 'num';
+        utilizationCell.textContent = person.utilization_percent + '%';
+        row.append(nameCell, utilizationCell);
+        tbody.append(row);
+      }
+      if (!people.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 2;
+        cell.textContent = 'No resources.';
+        row.append(cell);
+        tbody.append(row);
+      }
+      table.append(tbody);
+      dialogBody.append(table);
+      dialog.hidden = false;
+    }
+    document.body.addEventListener('click', (event) => {
+      const button = event.target.closest && event.target.closest('.count-btn');
+      if (button) {
+        event.preventDefault();
+        openResources(button.dataset.key, button.dataset.label || '');
+        return;
+      }
+      if (!dialog || dialog.hidden) return;
+      if (event.target.closest('.shared-close') || event.target === dialog) dialog.hidden = true;
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && dialog && !dialog.hidden) dialog.hidden = true;
+    });
+</script>
+</body>
+</html>

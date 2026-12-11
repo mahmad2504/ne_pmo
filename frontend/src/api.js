@@ -190,3 +190,4 @@ export const deleteTag = (id) => api(`/api/tags/${id}`, { method: 'DELETE' });
 export const listProjectRoles = () => api('/api/project-roles');
 export const listLocations = () => api('/api/locations');
 export const listLifecycle = () => api('/api/lifecycle');
+export const portfolioReport = () => api('/api/portfolio-report');

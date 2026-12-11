@@ -1,0 +1,204 @@
+import { useEffect, useState } from 'react';
+import { portfolioReport } from '../api.js';
+import { portfolioFiles, selectedPortfolio } from '../portfolioReportHtml.js';
+
+function GroupCheck({ checked, indeterminate, disabled, label, onChange }) {
+  const [node, setNode] = useState(null);
+
+  useEffect(() => {
+    if (node) node.indeterminate = indeterminate;
+  }, [node, indeterminate]);
+
+  return (
+    <label className="check-row">
+      <input
+        ref={setNode}
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      {label}
+    </label>
+  );
+}
+
+async function writeExportFile(directory, filename, contents) {
+  const handle = await directory.getFileHandle(filename, { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(contents);
+  await writable.close();
+}
+
+export default function ExportReportsDialog({ onClose }) {
+  const [portfolio, setPortfolio] = useState(null);
+  const [selected, setSelected] = useState(() => new Set());
+  const [directory, setDirectory] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    portfolioReport()
+      .then((data) => {
+        if (!active) return;
+        setPortfolio(data);
+        const ids = (data.groups || []).flatMap((group) => (group.views || []).map((view) => view.id));
+        setSelected(new Set(ids));
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const groups = portfolio?.groups || [];
+  const viewIds = groups.flatMap((group) => (group.views || []).map((view) => view.id));
+  const busy = loading || exporting;
+
+  function setMany(ids, on) {
+    setSelected((current) => {
+      const next = new Set(current);
+      ids.forEach((id) => {
+        if (on) next.add(id);
+        else next.delete(id);
+      });
+      return next;
+    });
+  }
+
+  async function chooseFolder() {
+    if (!window.showDirectoryPicker) {
+      setError('This browser cannot choose a folder. Use Chrome or Edge.');
+      return;
+    }
+    try {
+      const picked = await window.showDirectoryPicker({ mode: 'readwrite' });
+      setDirectory(picked);
+      setError('');
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      setError(err instanceof Error ? err.message : 'Could not choose a folder');
+    }
+  }
+
+  async function onExport(event) {
+    event.preventDefault();
+    if (!directory || selected.size === 0) return;
+    setExporting(true);
+    setError('');
+    try {
+      const chosen = selectedPortfolio(portfolio, selected);
+      const files = portfolioFiles(chosen, new Date());
+      for (const file of files) {
+        await writeExportFile(directory, file.name, file.html);
+      }
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not export the reports');
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return (
+    <div
+      className="modal-backdrop"
+      onClick={() => {
+        if (!exporting) onClose();
+      }}
+      role="presentation"
+    >
+      <div
+        className="modal modal--report"
+        onClick={(event) => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-reports-title"
+      >
+        <header className="modal__header">
+          <h2 id="export-reports-title">Export reports</h2>
+          <button type="button" className="icon-btn" aria-label="Close" disabled={exporting} onClick={onClose}>
+            ×
+          </button>
+        </header>
+        <p className="subtitle">
+          Saves index.html and one HTML briefing for each selected view into a folder you choose.
+          A company group is a section in the index. Its views are the families in that section.
+        </p>
+        <form onSubmit={(event) => { void onExport(event); }}>
+          <div className="export-picker__folder">
+            <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => { void chooseFolder(); }}>
+              Choose folder
+            </button>
+            <p>{directory ? directory.name : 'No folder chosen'}</p>
+          </div>
+          {loading ? <p className="muted">Loading…</p> : null}
+          {!loading && viewIds.length === 0 ? <p className="muted">No views to export.</p> : null}
+          {viewIds.length > 0 ? (
+            <div className="export-picker">
+              <div className="export-picker__head">
+                <span>Groups and views</span>
+                <span>
+                  <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setMany(viewIds, true)}>
+                    All
+                  </button>
+                  <button type="button" className="btn btn--ghost btn--sm" disabled={busy || selected.size === 0} onClick={() => setMany(viewIds, false)}>
+                    None
+                  </button>
+                </span>
+              </div>
+              {groups.map((group) => {
+                const ids = (group.views || []).map((view) => view.id);
+                const checkedCount = ids.filter((id) => selected.has(id)).length;
+                return (
+                  <div className="export-picker__group" key={group.id ?? 'none'}>
+                    <GroupCheck
+                      checked={checkedCount === ids.length && ids.length > 0}
+                      indeterminate={checkedCount > 0 && checkedCount < ids.length}
+                      disabled={busy}
+                      label={group.name}
+                      onChange={(on) => setMany(ids, on)}
+                    />
+                    <div className="export-picker__views">
+                      {(group.views || []).map((view) => (
+                        <label className="check-row" key={view.id}>
+                          <input
+                            type="checkbox"
+                            checked={selected.has(view.id)}
+                            disabled={busy}
+                            onChange={() => setMany([view.id], !selected.has(view.id))}
+                          />
+                          {view.name}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+          {error ? <p className="modal__error" role="alert">{error}</p> : null}
+          <footer className="modal__footer">
+            <button type="button" className="btn btn--ghost" disabled={exporting} onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn btn--primary"
+              disabled={busy || !directory || selected.size === 0}
+            >
+              {exporting ? 'Exporting…' : 'Export'}
+            </button>
+          </footer>
+        </form>
+      </div>
+    </div>
+  );
+}

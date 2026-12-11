@@ -13,6 +13,7 @@ from app.routers import (
     companies,
     departments,
     designations,
+    portfolio_report,
     project_groups,
     project_sections,
     projects,
@@ -76,6 +77,7 @@ def health():
 
 app.include_router(resources.router)
 app.include_router(projects.router)
+app.include_router(portfolio_report.router)
 app.include_router(project_groups.router)
 app.include_router(project_sections.router)
 app.include_router(designations.router)

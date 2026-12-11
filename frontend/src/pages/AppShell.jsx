@@ -40,7 +40,7 @@ function displayName(session) {
   return full.split(/\s+/).filter(Boolean)[0] || full;
 }
 
-const emptyGroup = { name: '', id: null };
+const emptyGroup = { name: '', description: '', id: null };
 
 function ViewGroups({ canEdit, viewSets, groups, setId, onSelectSet, onGroupsChanged }) {
   const [groupForm, setGroupForm] = useState(emptyGroup);
@@ -89,7 +89,11 @@ function ViewGroups({ canEdit, viewSets, groups, setId, onSelectSet, onGroupsCha
   }
 
   function openForm(group = null) {
-    setGroupForm({ name: group?.name || '', id: group?.id || null });
+    setGroupForm({
+      name: group?.name || '',
+      description: group?.description || '',
+      id: group?.id || null,
+    });
     setGroupFormError('');
     setDialogMode('form');
   }
@@ -97,13 +101,14 @@ function ViewGroups({ canEdit, viewSets, groups, setId, onSelectSet, onGroupsCha
   async function onSave(event) {
     event.preventDefault();
     setGroupFormError('');
+    const body = { name: groupForm.name, description: groupForm.description };
     try {
       if (groupForm.id) {
-        await updateViewSet(groupForm.id, { name: groupForm.name });
+        await updateViewSet(groupForm.id, body);
         await onGroupsChanged();
         backToManage();
       } else {
-        const created = await createViewSet({ name: groupForm.name });
+        const created = await createViewSet(body);
         await onGroupsChanged();
         setManageSetId(String(created.id));
         backToManage();
@@ -171,6 +176,7 @@ function ViewGroups({ canEdit, viewSets, groups, setId, onSelectSet, onGroupsCha
           variant="ghost"
           className={String(item.id) === setId ? 'nav-item nav-item--active' : 'nav-item'}
           aria-current={String(item.id) === setId ? 'true' : undefined}
+          title={item.description || undefined}
           onClick={() => onSelectSet(String(item.id))}
         >
           {item.name}
@@ -192,7 +198,7 @@ function ViewGroups({ canEdit, viewSets, groups, setId, onSelectSet, onGroupsCha
       >
         {dialogMode === 'form' ? (
           <form className="form-grid dialog-fields" onSubmit={onSave}>
-            <h2 id="set-dialog-title" className="dialog-heading">{groupForm.id ? 'Rename group' : 'New group'}</h2>
+            <h2 id="set-dialog-title" className="dialog-heading">{groupForm.id ? 'Edit group' : 'New group'}</h2>
             {groupFormError ? <p className="banner" role="alert">{groupFormError}</p> : null}
             <label>
               Group name
@@ -200,6 +206,14 @@ function ViewGroups({ canEdit, viewSets, groups, setId, onSelectSet, onGroupsCha
                 value={groupForm.name}
                 onChange={(event) => setGroupForm((current) => ({ ...current, name: event.target.value }))}
                 required
+              />
+            </label>
+            <label>
+              Description
+              <input
+                value={groupForm.description}
+                maxLength={255}
+                onChange={(event) => setGroupForm((current) => ({ ...current, description: event.target.value }))}
               />
             </label>
             <div className="form-actions">
@@ -225,9 +239,11 @@ function ViewGroups({ canEdit, viewSets, groups, setId, onSelectSet, onGroupsCha
                       role="option"
                       aria-selected={active}
                       className={active ? 'group-manage__row group-manage__row--active' : 'group-manage__row'}
+                      title={item.description || undefined}
                       onClick={() => setManageSetId(String(item.id))}
                     >
-                      {item.name}
+                      <span className="group-manage__row-name">{item.name}</span>
+                      {item.description ? <span className="group-manage__row-desc">{item.description}</span> : null}
                     </button>
                   );
                 })}
@@ -236,8 +252,9 @@ function ViewGroups({ canEdit, viewSets, groups, setId, onSelectSet, onGroupsCha
             {managedSet ? (
               <div className="group-manage__selected">
                 <p className="group-manage__name">{managedSet.name}</p>
+                {managedSet.description ? <p className="muted group-manage__desc">{managedSet.description}</p> : null}
                 <div className="form-actions">
-                  <button type="button" className="btn btn--secondary" onClick={() => openForm(managedSet)}>Rename</button>
+                  <button type="button" className="btn btn--secondary" onClick={() => openForm(managedSet)}>Edit</button>
                   <button type="button" className="btn btn--danger" onClick={onDelete}>Delete</button>
                 </div>
                 <p className="group-manage__views-label">Views</p>
@@ -267,7 +284,7 @@ function ViewGroups({ canEdit, viewSets, groups, setId, onSelectSet, onGroupsCha
                 )}
               </div>
             ) : viewSets.length > 0 ? (
-              <p className="muted">Select a group to rename it or choose its views.</p>
+              <p className="muted">Select a group to edit it or choose its views.</p>
             ) : null}
             <div className="form-actions">
               <button type="button" className="btn btn--ghost" onClick={closeDialog}>Close</button>

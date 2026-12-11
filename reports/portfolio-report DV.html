@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project report — DV</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #5c6570;
+      --rule: #d8dde3;
+      --paper: #ffffff;
+      --wash: #f4f6f8;
+      --navy: #16324f;
+      --navy-2: #1e4a73;
+      --gold: #c9a227;
+      --sw: #0f766e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #e8ecef;
+      font: 15px/1.55 "Calibri", "Segoe UI", Arial, sans-serif;
+    }
+    .page {
+      max-width: 920px;
+      margin: 28px auto 48px;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+    }
+    .page > header {
+      position: relative;
+      background: linear-gradient(120deg, #0f2740 0%, #1e4a73 58%, #0f766e 100%);
+      color: #fff;
+      padding: 28px 36px 24px;
+      border-bottom: 5px solid var(--gold);
+    }
+    .page > header p {
+      margin: 0;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.78;
+    }
+    .page > header h1 {
+      margin: 8px 0 6px;
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .page > header .sub {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.45;
+      opacity: 0.9;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+    button.print {
+      position: absolute;
+      top: 22px;
+      right: 28px;
+      background: transparent;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      padding: 6px 12px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .body { padding: 28px 36px 40px; }
+    .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 18px; }
+    .kpi { border: 1px solid var(--rule); border-left: 6px solid var(--navy); padding: 14px 16px; background: #eef4fb; }
+    .kpi.teal { border-left-color: var(--sw); background: #f0fdfa; }
+    .kpi b { display: block; font-size: 28px; font-weight: 600; color: var(--navy); line-height: 1.1; }
+    .kpi.teal b { color: var(--sw); }
+    .kpi span { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+    p.disclaimer { margin: 18px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { border-bottom: 1px solid var(--rule); padding: 9px 10px; text-align: left; vertical-align: top; }
+    th {
+      background: var(--navy);
+      color: #fff;
+      font-weight: 600;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border-bottom: 0;
+    }
+    td.res { width: 1%; white-space: nowrap; }
+    td.state { width: 1%; white-space: nowrap; }
+    td.st { width: 28%; }
+    table.family { border-top: 4px solid var(--navy); }
+    table.family td.st.st-not-pmo { background: #fff4d6; color: #7a4e00; font-weight: 600; box-shadow: inset 4px 0 0 #b45309; }
+    table.family td.st.st-reported { background: #f0fdf4; color: #3f6b4e; font-weight: 600; box-shadow: inset 4px 0 0 #86efac; }
+    table.family td.st.st-stale { background: #fef2f2; color: #9f1239; font-weight: 600; box-shadow: inset 4px 0 0 #fca5a5; }
+    .status-stack { display: flex; flex-direction: column; }
+    .status-main { white-space: pre-wrap; }
+    .status-week-note { margin: 8px 0 0; font-size: 12px; font-weight: 400; }
+    .work-risk-mark { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+    tbody tr:nth-child(even) { background: var(--wash); }
+    tbody tr:not(.sub) td:first-child { font-weight: 600; }
+    .view-labels { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .tag.sw { background: #ccfbf1; color: #115e59; }
+    .tag.dv { background: #e0e7ff; color: #3730a3; }
+    .tag.ai { background: #e0f2fe; color: #075985; }
+    .tag.na { background: #dcfce7; color: #166534; }
+    tr.sub { display: none; }
+    tr.sub.is-open { display: table-row; }
+    button.expand, button.expand-all, button.collapse-all {
+      background: transparent;
+      color: var(--navy-2);
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 600;
+      text-align: left;
+    }
+    button.expand { display: block; margin: 2px 0 0; font-size: 12px; }
+    button.count-btn {
+      border: 0;
+      padding: 0;
+      background: none;
+      color: var(--navy-2);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .shared-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 39, 64, 0.45);
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 48px 16px;
+      z-index: 20;
+    }
+    .shared-backdrop[hidden] { display: none; }
+    .sheet {
+      width: min(720px, 100%);
+      max-height: calc(100vh - 96px);
+      overflow: auto;
+      background: #fff;
+      border: 1px solid var(--rule);
+    }
+    .sheet > header {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      background: var(--navy);
+      color: #fff;
+      padding: 16px 20px;
+      border-bottom: 4px solid var(--gold);
+    }
+    .sheet h2 {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      color: #fff;
+      font-size: 18px;
+      letter-spacing: 0;
+      text-transform: none;
+    }
+    button.shared-close {
+      background: transparent;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      padding: 6px 12px;
+      cursor: pointer;
+      font: inherit;
+    }
+    table.project-people { margin: 0; }
+    table.project-people th.num, table.project-people td.num {
+      text-align: right;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    table.project-people tbody tr td:first-child { font-size: 15px; font-weight: 600; }
+    table.project-people .shared-person-type { color: var(--muted); font-size: 12px; font-weight: 500; }
+    .sub-toggle { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+    button.expand-all, button.collapse-all { border: 1px solid var(--navy-2); padding: 6px 12px; color: var(--navy); font-size: 13px; }
+    .sub-name { padding-left: 22px; color: var(--muted); font-weight: 400; }
+    @media (max-width: 720px) {
+      .page { margin: 0; border: 0; }
+      .page > header, .body { padding: 20px; }
+      .kpis { grid-template-columns: 1fr; }
+      button.print { position: static; display: inline-block; margin-top: 12px; }
+    }
+    @media print {
+      body { background: #fff; }
+      .page { margin: 0; border: 0; max-width: none; }
+      button.print, .sub-toggle, button.expand, .shared-backdrop { display: none; }
+      tr.sub { display: table-row; }
+      .page > header, th, .kpi, td.st, .tag { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    }
+</style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <button class="print" type="button" onclick="window.print()">Print</button>
+      <p>PM Tool · Management briefing</p>
+      <h1>Project report — DV</h1>
+      <p class="sub">Generated by the PM Tool AI reporting engine. 11 Dec 2026, 12:38. Week 50.</p>
+    </header>
+    <div class="body">
+      <div class="kpis">
+        <div class="kpi"><b>10</b><span>Projects currently tracked</span></div>
+        <div class="kpi teal"><b>17</b><span>Engineering resources (de-duplicated)</span></div>
+      </div>
+      
+      <table class="family">
+        <thead>
+          <tr>
+            <th>Project</th>
+            <th>Description</th>
+            <th>Engineering resources</th>
+            <th>State</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-project="73">
+        <td>Badger Congif QHIP DV<span class="view-labels"><span class="tag sw">Altera</span><span class="tag dv">Hardware</span></span></td>
+        <td>Badger Config QHIP is a mandatory configuration IP that captures customer configuration settings and generates the required logic and interfaces to connect the FPGA design to the Config Subsystem. It enables integration and simulation of configuration services, including reset, oscillator, and mailbox interfaces, within the user design.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-73" data-label="Badger Congif QHIP DV">1</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-main">SummaryThe team is currently working on the verification test plan.<br><br>Engineering StatusZeeshan Malik:<br>Completed:<br>DV environment setup has been completed.<br>In Progress:<br>Preparation of the verification test plan is nearly complete. (Discussion with the team is pending)</div></div></td>
+      </tr><tr data-project="30">
+        <td>DFD DV<span class="view-labels"><span class="tag ai">KM</span><span class="tag sw">Altera</span><span class="tag dv">Hardware</span></span></td>
+        <td>Establish the DFD IP verification environment, develop test plan and execute and report issues to Customer</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-30" data-label="DFD DV">2</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-main">SummaryThe migration resulted in some access permissions being revoked, which delayed the completion of ongoing tasks.<br>Engineering StatusAli Rehan:<br>In Progress:<br>-Documentation for the four test cases has been completed. Submission and review are pending.<br><br>Shayan:<br>In progress:<br>-Continuing SDM HNoC bring-up<br><br>(Tests passed up to his previous stopping point in the prior environment, after which he resolved one or two issues and is now running iterative tests to verify the status.)</div></div></td>
+      </tr><tr data-project="57">
+        <td>I2C Slave-to-Avalon-MM Bridge IP<span class="view-labels"><span class="tag sw">Altera</span><span class="tag ai">Embedded IP</span></span></td>
+        <td>SPI Avalon MM Bridge Design Verification</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-57" data-label="I2C Slave-to-Avalon-MM Bridge IP">1</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-stale"><div class="status-stack"><div class="status-main">Summary:<br>For the Avalon I2C (Master) IP, the queries have been resolved. The verification environment is UVM. The test plan is currently being revised, and the IP specifications are under review. The test plan review is scheduled for Monday.<br>No testing or hierarchy setup is planned for December; the focus will remain on test plan preparation.<br><br>Engineering Status:<br>In progress: Writing test plan for Avalon I2C (Master) IP.<br>Planned: Prepare test plans for 2–3 IPs by the end of December.<br><br>Verification Plan for January:<br>-Priority-based task is transitioning completed IPs:<br>SPI Slave-to-Avalon-MM Master Bridge IP<br>I2C Slave-to-Avalon-MM Master Bridge IP<br>(These completed IPs need to be transitioned from Agilex to KM and Badger devices. This involves updating device names, creating and submitting PRs to P4, and activating the IPs in weekly SQA regression.)<br>-Begin verification of the IPs whose test plans are ready by January.</div><p class="status-week-note">No update for this week</p></div></td>
+      </tr><tr data-project="42">
+        <td>LVDS DV<span class="view-labels"><span class="tag ai">KM</span><span class="tag sw">Altera</span><span class="tag dv">Hardware</span></span></td>
+        <td>Not available.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-42" data-label="LVDS DV">4</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-stale"><div class="status-stack"><div class="status-main">Summary<br>The team is currently working on the 27.1 release. PHY Lite cleanup tasks have been completed, with reviews pending at Avan's end. Naaman is still waiting for Zach's response regarding the revised configuration.<br><br>Engineering Status<br><br>Nadeem<br>Completed:<br>-GUI cleanup has also been completed.<br>-PHY Lite IP cleanup has been completed, and the changes have been sent for review. Review is pending.<br><br>In Progress:<br>- Providing support for Altera Cleanup Open item tasks.<br><br>Basit<br>Completed:<br>- PHY Lite tester cleanup has been completed. Review is pending.<br><br>In Progress:<br>- Running regression tests for the clean up tasks.<br><br>Nadeem &amp; Basit<br>Planned:<br>-Quartus Compiler cleanup, Making variants in the GUI.<br><br>Naaman<br>The ticket was closed as rejected. Once Zach documents the revised configuration, Naaman will rerun the test and check whether the issue persists. No new task was assigned.</div><p class="status-week-note">No update for this week</p></div></td>
+      </tr><tr data-project="40">
+        <td>MIPI PHY DV<span class="view-labels"><span class="tag ai">KM</span><span class="tag sw">Altera</span><span class="tag dv">Hardware</span></span></td>
+        <td>Not available.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-40" data-label="MIPI PHY DV">1</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary:<br><br>The CSI-2 packet suite has been integrated into both D-PHY and C-PHY environments. D-PHY and C-PHY tests are in progress for Prefetch, BMOD and HSIO SS models.<br><br>Engineering Status:<br>Arif Hashmi:<br>Completed:<br><br>-CSI-2 pkt Suite integrated in D-PHY Env<br><br>-CSI-2 pkt Suite integrated in C-PHY Env (not submitted to depot)<br><br>In Progress:<br><br>-D-PHY BMOD: HSIO tests 75% - MSIO tests 86%<br><br>-D-PHY Prefetch: MSIO tests 99%<br><br>-D-PHY HSIO SS: MSIO tests 90%<br><br>-C-PHY BMOD: Previous tests are tested (not tested recently added tests because of CI failures)<br><br>-C-PHY Prefetch : Previous tests are tested (not tested recently added tests because of CI failures)<br><br>Planned:<br><br>Regression testing for C-PHY HSIO SS for all variants; 1 variant test completed.</div></div></td>
+      </tr><tr data-project="38">
+        <td>MSD-DMA<span class="view-labels"><span class="tag sw">Altera</span></span></td>
+        <td>MSGDMA IP Verification</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-38" data-label="MSD-DMA">3</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-stale"><div class="status-stack"><div class="status-main">Summary:<br>The team is working on resolving RTL bugs, addressing DV improvement tickets, and completing ITF flow CI integration. Waqar is also finalizing the ITF documentation, with the handover scheduled for next week.<br><br>Engineering Status<br>Mehboob:<br>In Progress:<br>-2/10 Backlog DV improvement tickets:<br>EIP-670 (1024 and 16 data width randomization): Testcases created and verification environment updated. Pending to be merged.<br>EIP-666 (Improve error reporting): Fix merged<br>-Started investigation into how the tickets can be implemented.<br>-4/8 RTL bugs resolved:<br>EIP-2370, EIP-2428, EIP-2429, EIP-2394: Fix merged<br>EIP-2502: Reviewing with Hanifi<br>-QS-614385 Customer bug: Made checks in scoreboard for it, making/altering testcases to provide stimulus that would trigger that bug.<br><br>Planned:<br>-Discuss and resolve RTL bugs with Hanifi<br>-Resolve DV improvement tickets<br><br>Waqar:<br>Completed:<br>-ITF flow integrated with GitHub CI (PR #148); coverage and VPD dump are off in CI runs and on for normal regressions.<br>-While testing random seeds, found that newer Quartus builds (27.1/19 onwards) stopped every mSGDMA test at elaboration (a library missing from the testbench). Fixed and confirmed on the farm.<br><br>In Progress:<br>-Fixed the first CI failure on PR #148; the latest CI run still fails, and the PR is awaiting review.<br>-Backlog DV Improvements: EIP-667 and EIP-668 (good to have) advised to be closed; EIP-669 (recommended) remains.<br><br>Planned:<br>-Fix the remaining CI failure and get PR #148 reviewed and merged.<br>-Work on EIP-669.<br>-Complete ITF flow documentation and handover.</div><p class="status-week-note">No update for this week</p></div></td>
+      </tr><tr data-project="58">
+        <td>PR IP DV<span class="view-labels"><span class="tag dv">Hardware</span><span class="tag ai">Embedded IP</span></span></td>
+        <td>Not available.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-58" data-label="PR IP DV">3</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary:<br>RTL Drop 0.2 has been received, and issues identified in the drop have been reported. Environment setup is in progress.<br><br>Engineering Status<br>Abdul Kareem:<br>In Progress:<br>-Quartus compilation is failing due to a Path Not Found error. IP files generated during the build are failing at the Avatar ip-vlogen phase due to stale interface pin declarations in the data buffer. (EIP-2874)<br>-Adding new sequences and test cases to the verification environment in parallel.<br><br>Hifza and Daniyal:<br>Primarily involved in reviewing the changes and discussing the verification methodology with Abdul Kareem.</div></div></td>
+      </tr><tr data-project="31">
+        <td>SDM IP DV<span class="view-labels"><span class="tag ai">KM</span><span class="tag sw">Altera</span><span class="tag dv">Hardware</span></span></td>
+        <td>The end goal of this Project is to verify Design of SDM(Secure Device Manager) IP for KM series.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-31" data-label="SDM IP DV">2</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-main">2026-W50-SDM IP DV Project:<br>Summary:<br><br>The team has completed several SDM DTS testcase implementations, design reviews, and bug fixes. SDM NTT VIX/VOX implementation is complete, while ANA MIO debugging and waveform reviews are ongoing.<br><br>Engineering Status:<br>Ahmed Maroof:<br>Completed:<br><br>-SDM DTS TDR reset override and PAD functionality for nCATTRIP and JTAG_TRSTn: Testcases have been implemented, and review with the design team have also been completed.<br><br>-SDM DTS reset behavior under software control and watchdog timer timeout issue: Testcase developed and reviewed with the design team; the identified issue has been fixed.<br><br>-SDM DTS internal and external temperature interrupt polarity issue: Testcase developed and reviewed with the designer; the identified issue has been fixed.<br><br>In Progress:<br><br>-SDM NTT VIX &amp; VOX Test: Implementation is completed. One VIX path case has a model limitation, which was discussed with the architect team. Confirmation has been received, and the test will be signed off accordingly.<br><br>-SDM ANA MIO pin functionality test: Debugging and fixing the test is pending.<br><br>-SDM ANA waveform reviews and handovers: Partially complete.<br><br>Mujtaba Waseem:<br>Completed:<br><br>-Added code for  interrupt generation in sdm_por_fpga and sdm_por_cnoc C-based tests. Now a pulse signal can be seen on por_gpa_int and por_cnoc_int signal in waveform.<br><br>Debugging:<br><br>1. sdm_ana_adc_ijtag_access_test<br><br>2. sdm_ana_ijtag_tap2apb_adc_calib_test (still failing due to timeout)<br><br>these tests were failing as TAP was locked but was resolve by unlocking it.<br><br>In progress:<br><br>-Resolving the failing issues of these tests:<br><br>1. sdm_ana_ijtag_tap2apb_adc_calib_test (failing due to timeout).<br><br>2. km_sdm_dft_osc_atb_bumps_test (failing because a TAP is locked , needs a change in PDL so we can generate an SVF from there and use it in test)<br><br>-Working on resolving build and run related issues on new cloud environment</div></div></td>
+      </tr><tr data-project="59">
+        <td>SEU IP DV<span class="view-labels"><span class="tag dv">Hardware</span><span class="tag ai">Embedded IP</span></span></td>
+        <td>Not available.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-59" data-label="SEU IP DV">1</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary:<br><br>Team is currently working with 0.2 drop which has been provided (which does not have P4 merged). Based on this drop, the dummy RTL has been created and the testing environment has been set up accordingly. SEU IP design has been delayed by four weeks. Subsequent tasks and the project schedule will be adjusted accordingly.<br><br>Engineering Status:<br>Completed:<br>-Scoreboard is created for the on chip mode.<br>-SMH lookup reference model has been developed.<br><br>In Progress:<br><br>End-to-end SEU flow testing is pending and will be performed once the servers are up.</div></div></td>
+      </tr><tr data-project="67">
+        <td>xSPI Controller DV<span class="view-labels"><span class="tag sw">Altera</span><span class="tag dv">Hardware</span></span></td>
+        <td>The project focuses on verifying flash memory models provided by memory vendors by integrating them with the memory controller RTL. These models emulate the behavior and characteristics of actual memories, such as operational delays and voltage levels, allowing the team to simulate and verify memory-controller functionality without physical hardware. Any issues or mismatches identified during verification are investigated and tracked.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-67" data-label="xSPI Controller DV">1</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary7/8 flash memory models have been tested using the Basic Direct Test. More than 20 flash memory models are planned for testing.<br><br>Engineering StatusUmair Khan:<br>Completed:<br>7/8 flash memory models have been tested using the Basic Direct Test.<br>In Progress:<br>The remaining flash memory model (1 out of 8) has an issue preventing its integration. (Issue resolution is in progress.)</div></div></td>
+      </tr>
+        </tbody>
+      </table>
+      <p class="disclaimer">Disclaimer. This report was produced by AI-assisted software and may contain errors. Please report any discrepancy you find.</p>
+    </div>
+  </div>
+  <div id="shared-dialog" class="shared-backdrop" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shared-title">
+      <header>
+        <h2 id="shared-title">Resources</h2>
+        <button class="shared-close" type="button">Close</button>
+      </header>
+      <div id="shared-body"></div>
+    </div>
+  </div>
+  <script id="shared-data" type="application/json">{"resources":{"project-73":[{"id":149,"name":"Muhammad Zeeshan Malik","utilization_percent":100,"department":"Hardware"}],"project-30":[{"id":14,"name":"Ali Rehan Sharif","utilization_percent":100,"department":"Hardware"},{"id":270,"name":"Muhammad Shayan","utilization_percent":100,"department":"Hardware"}],"project-57":[{"id":141,"name":"Abeera Adnan","utilization_percent":100,"department":"Hardware"}],"project-42":[{"id":289,"name":"Basit Mehmood","utilization_percent":100,"department":"Hardware"},{"id":11,"name":"Muhammad Abdullah Ijaz","utilization_percent":10,"department":"Hardware"},{"id":60,"name":"Muhammad Naaman Liaqat","utilization_percent":100,"department":"Hardware"},{"id":146,"name":"Muhammad Nadeem","utilization_percent":100,"department":"Hardware"}],"project-40":[{"id":59,"name":"Syed Muhammad Arif Hashmi","utilization_percent":100,"department":"Hardware"}],"project-38":[{"id":144,"name":"Mehboob Khaliq","utilization_percent":100,"department":"Hardware"},{"id":11,"name":"Muhammad Abdullah Ijaz","utilization_percent":5,"department":"Hardware"},{"id":159,"name":"Waqar Azeem Baig","utilization_percent":100,"department":"Hardware"}],"project-58":[{"id":138,"name":"Abdul Kareem","utilization_percent":100,"department":"Hardware"},{"id":143,"name":"Daniyal","utilization_percent":100,"department":"Hardware"},{"id":285,"name":"Hifza Hussain","utilization_percent":50,"department":"Hardware"}],"project-31":[{"id":142,"name":"Ahmed Maroof","utilization_percent":100,"department":"Hardware"},{"id":265,"name":"Muhammad Mujtaba Waseem","utilization_percent":100,"department":"Hardware"}],"project-59":[{"id":285,"name":"Hifza Hussain","utilization_percent":100,"department":"Hardware"}],"project-67":[{"id":158,"name":"Muhammad Umair Khan","utilization_percent":100,"department":"Hardware"}]}}</script>
+  <script>
+    function setOpen(button, open) {
+      const row = button.closest('tr');
+      const id = row && row.getAttribute('data-project');
+      if (!id) return;
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const chevron = button.querySelector('.chevron');
+      if (chevron) chevron.textContent = open ? '▼' : '▶';
+      document.querySelectorAll('tr.sub[data-parent="' + id + '"]').forEach((sub) => {
+        sub.classList.toggle('is-open', open);
+      });
+    }
+    document.querySelectorAll('button.expand').forEach((button) => {
+      button.addEventListener('click', () => setOpen(button, button.getAttribute('aria-expanded') !== 'true'));
+    });
+    document.querySelector('.expand-all')?.addEventListener('click', () => {
+      document.querySelectorAll('button.expand').forEach((button) => setOpen(button, true));
+    });
+    document.querySelector('.collapse-all')?.addEventListener('click', () => {
+      document.querySelectorAll('button.expand').forEach((button) => setOpen(button, false));
+    });
+    const dialog = document.getElementById('shared-dialog');
+    const dialogTitle = document.getElementById('shared-title');
+    const dialogBody = document.getElementById('shared-body');
+    const dataNode = document.getElementById('shared-data');
+    const listData = dataNode ? JSON.parse(dataNode.textContent) : { resources: {} };
+    function openResources(key, label) {
+      if (!dialog || !dialogTitle || !dialogBody) return;
+      const people = (listData.resources && listData.resources[key]) || [];
+      dialogTitle.textContent = 'Resources — ' + label;
+      dialogBody.replaceChildren();
+      const table = document.createElement('table');
+      table.className = 'project-people';
+      table.innerHTML = '<thead><tr><th>Name</th><th class="num">Utilization</th></tr></thead>';
+      const tbody = document.createElement('tbody');
+      for (const person of people) {
+        const row = document.createElement('tr');
+        const nameCell = document.createElement('td');
+        nameCell.textContent = person.name;
+        if (person.department) {
+          const type = document.createElement('span');
+          type.className = 'shared-person-type';
+          type.textContent = ' · ' + person.department;
+          nameCell.append(type);
+        }
+        const utilizationCell = document.createElement('td');
+        utilizationCell.className = 'num';
+        utilizationCell.textContent = person.utilization_percent + '%';
+        row.append(nameCell, utilizationCell);
+        tbody.append(row);
+      }
+      if (!people.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 2;
+        cell.textContent = 'No resources.';
+        row.append(cell);
+        tbody.append(row);
+      }
+      table.append(tbody);
+      dialogBody.append(table);
+      dialog.hidden = false;
+    }
+    document.body.addEventListener('click', (event) => {
+      const button = event.target.closest && event.target.closest('.count-btn');
+      if (button) {
+        event.preventDefault();
+        openResources(button.dataset.key, button.dataset.label || '');
+        return;
+      }
+      if (!dialog || dialog.hidden) return;
+      if (event.target.closest('.shared-close') || event.target === dialog) dialog.hidden = true;
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && dialog && !dialog.hidden) dialog.hidden = true;
+    });
+</script>
+</body>
+</html>

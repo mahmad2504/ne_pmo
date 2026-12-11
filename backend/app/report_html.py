@@ -121,3 +121,60 @@ def clean_report_body(value):
     if parser.used_tag:
         return "".join(parser.parts).strip()
     return "".join(parser.text).strip()
+
+
+class _PlainText(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self._drop = 0
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag in _DROP:
+            self._drop += 1
+            return
+        if self._drop:
+            return
+        if tag == "br":
+            self.parts.append("\n")
+        elif tag == "li" and self.parts and not self.parts[-1].endswith("\n"):
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in _DROP and self._drop:
+            self._drop -= 1
+            return
+        if self._drop:
+            return
+        if tag in {"p", "div", "li", "h1", "h2", "h3", "tr"}:
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        if self._drop or not data:
+            return
+        data = data.replace("\u200b", "")
+        if data:
+            self.parts.append(data)
+
+
+def report_plain_text(value: str | None) -> str:
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    parser = _PlainText()
+    parser.feed(value)
+    parser.close()
+    text = "".join(parser.parts).replace("\r\n", "\n").replace("\r", "\n")
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.split("\n")]
+    collapsed: list[str] = []
+    blank = False
+    for line in lines:
+        if not line:
+            if collapsed and not blank:
+                collapsed.append("")
+            blank = True
+            continue
+        blank = False
+        collapsed.append(line)
+    return "\n".join(collapsed).strip()

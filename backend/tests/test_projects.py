@@ -608,9 +608,15 @@ def test_all_sections_can_move_up_and_down(client):
 
 
 def test_views_can_be_assigned_to_a_named_group(client):
-    companies = client.post("/api/view-sets", json={"name": "  Companies  "})
+    companies = client.post(
+        "/api/view-sets",
+        json={"name": "  Companies  ", "description": "  Customer programs  "},
+    )
     assert companies.status_code == 201, companies.text
     assert companies.json()["name"] == "Companies"
+    assert companies.json()["description"] == "Customer programs"
+    too_long = client.post("/api/view-sets", json={"name": "Long", "description": "x" * 256})
+    assert too_long.status_code == 422
     companies_id = companies.json()["id"]
 
     duplicate = client.post("/api/view-sets", json={"name": "companies"})
@@ -635,9 +641,16 @@ def test_views_can_be_assigned_to_a_named_group(client):
     assert moved.status_code == 200, moved.text
     assert moved.json()["view_set_id"] == teams_id
 
-    renamed = client.patch(f"/api/view-sets/{teams_id}", json={"name": "Teams"})
+    renamed = client.patch(
+        f"/api/view-sets/{teams_id}",
+        json={"name": "Teams", "description": "Shared\nwork"},
+    )
     assert renamed.status_code == 200
     assert renamed.json()["name"] == "Teams"
+    assert renamed.json()["description"] == "Shared work"
+    cleared = client.patch(f"/api/view-sets/{teams_id}", json={"description": "   "})
+    assert cleared.status_code == 200
+    assert cleared.json()["description"] is None
 
     assert client.delete(f"/api/view-sets/{companies_id}").status_code == 204
     kept = client.get("/api/project-groups").json()

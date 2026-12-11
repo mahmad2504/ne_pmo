@@ -22,7 +22,12 @@ def _taken(db: Session, name: str, exclude_id: int | None = None) -> ViewSet | N
 
 
 def _payload(row: ViewSet) -> dict:
-    return {"id": row.id, "name": row.name, "position": row.position}
+    return {
+        "id": row.id,
+        "name": row.name,
+        "description": row.description,
+        "position": row.position,
+    }
 
 
 def list_sets(db: Session) -> list[dict]:
@@ -36,7 +41,11 @@ def create_set(db: Session, body: ViewSetCreate) -> dict:
     if _taken(db, body.name) is not None:
         raise AppError(409, "A group with that name already exists")
     last = db.scalar(select(func.max(ViewSet.position)))
-    row = ViewSet(name=body.name, position=0 if last is None else int(last) + 1)
+    row = ViewSet(
+        name=body.name,
+        description=body.description,
+        position=0 if last is None else int(last) + 1,
+    )
     try:
         with db.begin_nested():
             db.add(row)
@@ -48,10 +57,13 @@ def create_set(db: Session, body: ViewSetCreate) -> dict:
 
 def patch_set(db: Session, set_id: int, body: ViewSetPatch) -> dict:
     row = require_set(db, set_id)
-    if "name" in body.model_fields_set and body.name is not None:
+    fields = body.model_fields_set
+    if "name" in fields and body.name is not None:
         if _taken(db, body.name, exclude_id=row.id) is not None:
             raise AppError(409, "A group with that name already exists")
         row.name = body.name
+    if "description" in fields:
+        row.description = body.description
     try:
         with db.begin_nested():
             db.flush()

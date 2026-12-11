@@ -237,6 +237,16 @@ def _ensure_resource_company_email() -> None:
         connection.execute(text("ALTER TABLE resource_companies ADD COLUMN email VARCHAR(255)"))
 
 
+def _ensure_view_set_description() -> None:
+    from sqlalchemy import text
+
+    columns = _column_names("view_sets")
+    if columns is None or "description" in columns:
+        return
+    with get_engine().begin() as connection:
+        connection.execute(text("ALTER TABLE view_sets ADD COLUMN description TEXT"))
+
+
 def _ensure_view_sets() -> None:
     from sqlalchemy import inspect, text
 
@@ -330,6 +340,7 @@ def init_db() -> None:
     _ensure_company_icon()
     _ensure_project_workspace()
     _ensure_view_sets()
+    _ensure_view_set_description()
     _ensure_view_sections()
     _ensure_all_sections()
     _ensure_resource_resigned()

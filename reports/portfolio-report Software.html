@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project report — Software</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #5c6570;
+      --rule: #d8dde3;
+      --paper: #ffffff;
+      --wash: #f4f6f8;
+      --navy: #16324f;
+      --navy-2: #1e4a73;
+      --gold: #c9a227;
+      --sw: #0f766e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #e8ecef;
+      font: 15px/1.55 "Calibri", "Segoe UI", Arial, sans-serif;
+    }
+    .page {
+      max-width: 920px;
+      margin: 28px auto 48px;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+    }
+    .page > header {
+      position: relative;
+      background: linear-gradient(120deg, #0f2740 0%, #1e4a73 58%, #0f766e 100%);
+      color: #fff;
+      padding: 28px 36px 24px;
+      border-bottom: 5px solid var(--gold);
+    }
+    .page > header p {
+      margin: 0;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.78;
+    }
+    .page > header h1 {
+      margin: 8px 0 6px;
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .page > header .sub {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.45;
+      opacity: 0.9;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+    button.print {
+      position: absolute;
+      top: 22px;
+      right: 28px;
+      background: transparent;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      padding: 6px 12px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .body { padding: 28px 36px 40px; }
+    .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 18px; }
+    .kpi { border: 1px solid var(--rule); border-left: 6px solid var(--navy); padding: 14px 16px; background: #eef4fb; }
+    .kpi.teal { border-left-color: var(--sw); background: #f0fdfa; }
+    .kpi b { display: block; font-size: 28px; font-weight: 600; color: var(--navy); line-height: 1.1; }
+    .kpi.teal b { color: var(--sw); }
+    .kpi span { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+    p.disclaimer { margin: 18px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { border-bottom: 1px solid var(--rule); padding: 9px 10px; text-align: left; vertical-align: top; }
+    th {
+      background: var(--navy);
+      color: #fff;
+      font-weight: 600;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border-bottom: 0;
+    }
+    td.res { width: 1%; white-space: nowrap; }
+    td.state { width: 1%; white-space: nowrap; }
+    td.st { width: 28%; }
+    table.family { border-top: 4px solid var(--navy); }
+    table.family td.st.st-not-pmo { background: #fff4d6; color: #7a4e00; font-weight: 600; box-shadow: inset 4px 0 0 #b45309; }
+    table.family td.st.st-reported { background: #f0fdf4; color: #3f6b4e; font-weight: 600; box-shadow: inset 4px 0 0 #86efac; }
+    table.family td.st.st-stale { background: #fef2f2; color: #9f1239; font-weight: 600; box-shadow: inset 4px 0 0 #fca5a5; }
+    .status-stack { display: flex; flex-direction: column; }
+    .status-main { white-space: pre-wrap; }
+    .status-week-note { margin: 8px 0 0; font-size: 12px; font-weight: 400; }
+    .work-risk-mark { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+    tbody tr:nth-child(even) { background: var(--wash); }
+    tbody tr:not(.sub) td:first-child { font-weight: 600; }
+    .view-labels { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .tag.sw { background: #ccfbf1; color: #115e59; }
+    .tag.dv { background: #e0e7ff; color: #3730a3; }
+    .tag.ai { background: #e0f2fe; color: #075985; }
+    .tag.na { background: #dcfce7; color: #166534; }
+    tr.sub { display: none; }
+    tr.sub.is-open { display: table-row; }
+    button.expand, button.expand-all, button.collapse-all {
+      background: transparent;
+      color: var(--navy-2);
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 600;
+      text-align: left;
+    }
+    button.expand { display: block; margin: 2px 0 0; font-size: 12px; }
+    button.count-btn {
+      border: 0;
+      padding: 0;
+      background: none;
+      color: var(--navy-2);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .shared-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 39, 64, 0.45);
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 48px 16px;
+      z-index: 20;
+    }
+    .shared-backdrop[hidden] { display: none; }
+    .sheet {
+      width: min(720px, 100%);
+      max-height: calc(100vh - 96px);
+      overflow: auto;
+      background: #fff;
+      border: 1px solid var(--rule);
+    }
+    .sheet > header {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      background: var(--navy);
+      color: #fff;
+      padding: 16px 20px;
+      border-bottom: 4px solid var(--gold);
+    }
+    .sheet h2 {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      color: #fff;
+      font-size: 18px;
+      letter-spacing: 0;
+      text-transform: none;
+    }
+    button.shared-close {
+      background: transparent;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      padding: 6px 12px;
+      cursor: pointer;
+      font: inherit;
+    }
+    table.project-people { margin: 0; }
+    table.project-people th.num, table.project-people td.num {
+      text-align: right;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    table.project-people tbody tr td:first-child { font-size: 15px; font-weight: 600; }
+    table.project-people .shared-person-type { color: var(--muted); font-size: 12px; font-weight: 500; }
+    .sub-toggle { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+    button.expand-all, button.collapse-all { border: 1px solid var(--navy-2); padding: 6px 12px; color: var(--navy); font-size: 13px; }
+    .sub-name { padding-left: 22px; color: var(--muted); font-weight: 400; }
+    @media (max-width: 720px) {
+      .page { margin: 0; border: 0; }
+      .page > header, .body { padding: 20px; }
+      .kpis { grid-template-columns: 1fr; }
+      button.print { position: static; display: inline-block; margin-top: 12px; }
+    }
+    @media print {
+      body { background: #fff; }
+      .page { margin: 0; border: 0; max-width: none; }
+      button.print, .sub-toggle, button.expand, .shared-backdrop { display: none; }
+      tr.sub { display: table-row; }
+      .page > header, th, .kpi, td.st, .tag { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    }
+</style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <button class="print" type="button" onclick="window.print()">Print</button>
+      <p>PM Tool · Management briefing</p>
+      <h1>Project report — Software</h1>
+      <p class="sub">Generated by the PM Tool AI reporting engine. 11 Dec 2026, 12:38. Week 50.</p>
+    </header>
+    <div class="body">
+      <div class="kpis">
+        <div class="kpi"><b>7</b><span>Projects currently tracked</span></div>
+        <div class="kpi teal"><b>37</b><span>Engineering resources (de-duplicated)</span></div>
+      </div>
+      
+      <table class="family">
+        <thead>
+          <tr>
+            <th>Project</th>
+            <th>Description</th>
+            <th>Engineering resources</th>
+            <th>State</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-project="113">
+        <td>ARM Software Projects<span class="view-labels"><span class="tag na">ARM</span></span></td>
+        <td>Reporting Done on JIRA</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-113" data-label="ARM Software Projects">20</button></td>
+        <td class="state">In Progress</td>
+        <td class="st"></td>
+      </tr><tr data-project="44">
+        <td>Fusa Development<span class="view-labels"><span class="tag sw">Altera</span></span></td>
+        <td>SDM Functional Safety (FuSa) development executed jointly by Logic Silicon and the Bangalore team. <br><br>Bangalore retains greater familiarity and ownership of the existing codebase; Logic Silicon develops and reviews work internally, then submits it to Bangalore for final review and approval.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-44" data-label="Fusa Development">6</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-stale"><div class="status-stack"><div class="status-main">Summary<br>FuSa RC4 requirements have been completed, while RC5 closure is pending confirmation, with completion targeted for 4 or 7 December. Core development activities have substantially concluded. Validation has identified bugs in RC3 and RC4, with fixes assigned for the upcoming 27.1 release. The development team is resolving these bugs.<br><br>Engineering Status<br>Completed – RC4: FuSa compliance requirements fulfilled, including 100% code coverage and integration into release and audit branches.<br>In Progress – RC5: Release candidate closure expected on 4 or 7 December; final completion not yet confirmed.<br>In Progress: New tickets from RC3 and RC4 validation assigned to the development team. Fixes are targeted for release 27.1, with team is working to resolve these bugs.<br>Resource Planning: Reassignment of Anisa and Waseem to another project is being considered, with remaining work expected to be handled by the available team.<br>Planned – 27.1 Scope: Additional development requirements have not yet been finalized. Discussions with Bangalore team leadership have confirmed that further work remains in the pipeline but is not formally assigned.</div><p class="status-week-note">No update for this week</p></div></td>
+      </tr><tr data-project="45">
+        <td>Fusa Validation<span class="view-labels"><span class="tag sw">Altera</span></span></td>
+        <td>Not available.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-45" data-label="Fusa Validation">4</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-stale"><div class="status-stack"><div class="status-main">Summary<br>FuSa RC4 requirements have been completed, while RC5 closure is pending confirmation, with completion targeted for 4 or 7 December. Core development activities have substantially concluded. Validation has identified bugs in RC3 and RC4, with fixes assigned for the upcoming 27.1 release. The development team is resolving these bugs.<br><br>Engineering Status<br>Completed – RC4: FuSa compliance requirements fulfilled, including 100% code coverage and integration into release and audit branches.<br>In Progress – RC5: Release candidate closure expected on 4 or 7 December; final completion not yet confirmed.<br>In Progress: New tickets from RC3 and RC4 validation assigned to the development team. Fixes are targeted for release 27.1, with team is working to resolve these bugs.<br>Resource Planning: Reassignment of Anisa and Waseem to another project is being considered, with remaining work expected to be handled by the available team.<br>Planned – 27.1 Scope: Additional development requirements have not yet been finalized. Discussions with Bangalore team leadership have confirmed that further work remains in the pipeline but is not formally assigned.</div><p class="status-week-note">No update for this week</p></div></td>
+      </tr><tr data-project="46">
+        <td>HPS FreeRTOS<span class="view-labels"><span class="tag sw">Altera</span></span></td>
+        <td>Not available.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-46" data-label="HPS FreeRTOS">5</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary<br>The 26.3.1 release has been completed, and the team is currently working on the 27.1 release.<br><br>Engineering Status<br>Amna Ehtsham:<br>In Progress: Working on CI enablement. Some tests have been completed and enabled, while a few issues are still being addressed.<br><br>Gul-e-Zahra:<br>Completed:<br>SDMMC and USB 3.1 feature support for KM.<br>In Progress:<br>-FCS Support (LSESW-164)<br>-SDMMC SD SDR50 &amp; SDR104 Support (LSESW-257)<br><br>Sadeem:<br>Completed:<br>I3C Target and IBI mode enablement in KM.<br>In Progress:<br>Working on documentation and testing for the 26.3.1 release.<br><br>Sameer Jamal:<br>Altera onboarding process is ongoing.</div></div></td>
+      </tr><tr data-project="47">
+        <td>HPS Linux<span class="view-labels"><span class="tag sw">Altera</span></span></td>
+        <td>The project is focused on board bring-up and maintenance of the software stack around U-Boot and Linux.      <br><br>The team supports the boot flow, peripheral drivers, and issues that appear when IP or hardware changes are introduced. The scope mainly covers the HPS side</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-47" data-label="HPS Linux">3</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary:<br><br>The 26.3.1 release is completed and under review, The team is currently in progress with the 27.1 release.<br><br>Engineering Status:<br>Bilal Zahoor:<br><br>Tasks assigned by Performance Team (Tien Sung Ang, Ankita Roy and Sudeep Divakaran)<br>In Progress:<br><br>-Gathering Registers dump data for different subsystems like CCU ,XGMAC etc for KM and SM for iperf performance<br><br>-Gathering DTS Comparison fields for KM and SM for iperf performance<br><br>-Checking differences and then run emulation with best settings and iperf for performance.<br><br>Hamza:<br>Completed:<br><br>-I2C reset mapping issue: Fixed the mapping according to latest RTL. Raised the PR in Uboot and Linux. Both got approved and merged.<br><br>Tickets assign regarding this task.<br>[ELP-832] [KM][U-Boot][Emulator] Agilex27 DT I2C reset IDs swapped: i2c@904e000/904f000 never leave…<br>[ELP-825] I2C reset fields in Uboot are not right for km. - Jira<br>[ELP-826] I2C reset fields in dts nodes of linux are not right for KM - Jira<br><br>-Merged in main retested the SD boot and reported it to simics team. (Assigned by Ang)<br>-Found bugs in simics model related to reset. Bug is being reported to simics team in the group. Waiting for their response.  (Assigned by Ang)<br>-Found the root cause and raised the PR for the issues regarding the 27.1 release branch. (Assigned Ching Fong)<br><br>In Progress:<br><br>-Continuously Testing new Simics release (Assigned by Ang).<br><br>-Helping Ching fong resolve the issues of CI and CD pipelines.<br><br>-Providing required esw binaries to Simics team. (Requested by Velmurugan)</div></div></td>
+      </tr><tr data-project="27">
+        <td>HPS Zephyr<span class="view-labels"><span class="tag sw">Altera</span></span></td>
+        <td>Maintain and enhance the Zephyr RTOS software stack for Agilex platforms, including HPS drivers, kernel support, peripheral drivers, sample applications, and HPS-to-FPGA fabric integration. The current focus is on rebasing the existing stack to the latest Zephyr release, validating functionality, and supporting ongoing feature additions, driver development, and release commitments.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-27" data-label="HPS Zephyr">6</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary<br>Zephyr OS 26.3.1 development is complete, with final validation, regression and repository release preparation underway ahead of the cloud cutover. The 27.1 scope is finalized, development is underway.<br><br>Engineering Status<br>Waleed:<br>In Progress: Refining the Phase 2 FPGA configuration methodology based on Kalan's technical feedback, addressing implementation concerns and updating the proposal.<br>Hareem:<br>In Progress: KM cold/warm reset validation; one issue fixed and tested, remaining issues pending with the KM team.<br>In Progress: Final regression testing and validation supporting the 26.3.1 release.<br>Maryam:<br>In Review: 27.1 bitstream hooks PR updated with requested changes; awaiting further review.<br>In Progress: Final testing and validation for push of 26.3.1 release.<br>Murtaza:<br>Completed: Legacy SPI controller testing and extensive KM UART driver validation, including baud-rate configurations, parity, stop bits and loopback.<br>In Progress: Agilex 3 support activities on multiple peripherals/devices<br>Pending: Watchdog-related fixes from the responsible team (ATF/Simics).<br>Ashraf:<br>In Progress: Rebasing and integrating the 26.3.1 codebase onto Zephyr 4.5; merging individual development branches, resolving conflicts and coordinating final validation.</div></div></td>
+      </tr><tr data-project="26">
+        <td>Windows Driver PCIe<span class="view-labels"><span class="tag sw">Altera</span></span></td>
+        <td>Windows driver development for Altera FPGA PCIe DMA. <br><br>The FPGA PCIe DMA IP transfers large amounts of data between FPGA-side memory/logic and a Windows PC. The driver makes that hardware usable from Windows, covering device detection, configuration, BAR/register mapping, DMA buffer allocation, transfers, interrupts, and status. A user-space test application validates PC-to-FPGA and FPGA-to-PC DMA paths.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-26" data-label="Windows Driver PCIe">4</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary:<br>The team has completed the eDMA driver work and is awaiting feedback from Altera's field team. Testing and debugging of the MCDMA driver are ongoing, with its release scheduled for the end of December.<br><br>Engineering Status:<br>Completed:<br>MCDMA driver development has been completed.<br>The eDMA driver was released on Friday to Altera's field team for feedback. Feedback is pending.<br><br>In Progress:<br>MCDMA driver testing and debugging are ongoing.<br><br>Planned:<br>MCDMA driver release is scheduled for the end of December.</div></div></td>
+      </tr>
+        </tbody>
+      </table>
+      <p class="disclaimer">Disclaimer. This report was produced by AI-assisted software and may contain errors. Please report any discrepancy you find.</p>
+    </div>
+  </div>
+  <div id="shared-dialog" class="shared-backdrop" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shared-title">
+      <header>
+        <h2 id="shared-title">Resources</h2>
+        <button class="shared-close" type="button">Close</button>
+      </header>
+      <div id="shared-body"></div>
+    </div>
+  </div>
+  <script id="shared-data" type="application/json">{"resources":{"project-113":[{"id":49,"name":"Aasim Zia","utilization_percent":100,"department":"Software"},{"id":35,"name":"Arbab Haider","utilization_percent":100,"department":"Software"},{"id":2,"name":"Asim Usman","utilization_percent":100,"department":"Software"},{"id":48,"name":"Farhan Tariq","utilization_percent":100,"department":"Software"},{"id":3,"name":"Haseeb Tariq","utilization_percent":100,"department":"Software"},{"id":22,"name":"Jawaid Rasheed","utilization_percent":100,"department":"Software"},{"id":23,"name":"Junaid Saleem","utilization_percent":100,"department":"Software"},{"id":44,"name":"Karam Naveed","utilization_percent":100,"department":"Software"},{"id":51,"name":"Khadem Ullah","utilization_percent":100,"department":"Software"},{"id":45,"name":"Majeed Jan","utilization_percent":100,"department":"Software"},{"id":26,"name":"Muhammad Faisal Din","utilization_percent":100,"department":"Software"},{"id":25,"name":"Muhammad Moiz Khan","utilization_percent":100,"department":"Software"},{"id":76,"name":"Muhammad Umer","utilization_percent":100,"department":"Software"},{"id":28,"name":"Muhammad Waleed Badar","utilization_percent":100,"department":"Software"},{"id":46,"name":"Osama","utilization_percent":100,"department":"Software"},{"id":27,"name":"Sheryar Shahzad","utilization_percent":100,"department":"Software"},{"id":24,"name":"Sundas Hamid","utilization_percent":100,"department":"Software"},{"id":54,"name":"Taha Sami","utilization_percent":100,"department":"Software"},{"id":199,"name":"Vandana","utilization_percent":100,"department":"Software"},{"id":219,"name":"Zafir Hafeez","utilization_percent":100,"department":"Software"}],"project-44":[{"id":197,"name":"Aneesa Tayyab","utilization_percent":100,"department":"Software"},{"id":45,"name":"Majeed Jan","utilization_percent":100,"department":"Software"},{"id":193,"name":"Muhammad Huzaifa","utilization_percent":100,"department":"Software"},{"id":27,"name":"Sheryar Shahzad","utilization_percent":100,"department":"Software"},{"id":54,"name":"Taha Sami","utilization_percent":100,"department":"Software"},{"id":33,"name":"Wasim Ghafar","utilization_percent":100,"department":"Software"}],"project-45":[{"id":23,"name":"Junaid Saleem","utilization_percent":100,"department":"Software"},{"id":173,"name":"Muhammad Taha","utilization_percent":100,"department":"Physical Design"},{"id":202,"name":"Mustafa Ali","utilization_percent":100,"department":"Software"},{"id":183,"name":"Syed Muhammad Murtaza","utilization_percent":100,"department":"Software"}],"project-46":[{"id":32,"name":"Ahad Qasim","utilization_percent":100,"department":"Software"},{"id":34,"name":"Amna","utilization_percent":100,"department":"Software"},{"id":39,"name":"Gul-e-Zahra Haider","utilization_percent":100,"department":"Software"},{"id":198,"name":"Sadeem Sajid","utilization_percent":100,"department":"Software"},{"id":24,"name":"Sundas Hamid","utilization_percent":100,"department":"Software"}],"project-47":[{"id":10,"name":"Bilal Zahoor Ahmed","utilization_percent":100,"department":"Software"},{"id":189,"name":"Hamza Rauf","utilization_percent":100,"department":"Software"},{"id":3,"name":"Haseeb Tariq","utilization_percent":100,"department":"Software"}],"project-27":[{"id":190,"name":"Hareem Sadiq","utilization_percent":100,"department":"Software"},{"id":178,"name":"Maryam","utilization_percent":100,"department":"Software"},{"id":223,"name":"Muhammad Ashraf","utilization_percent":100,"department":"Software"},{"id":26,"name":"Muhammad Faisal Din","utilization_percent":100,"department":"Software"},{"id":28,"name":"Muhammad Waleed Badar","utilization_percent":100,"department":"Software"},{"id":183,"name":"Syed Muhammad Murtaza","utilization_percent":100,"department":"Software"}],"project-26":[{"id":22,"name":"Jawaid Rasheed","utilization_percent":100,"department":"Software"},{"id":52,"name":"Minhaj Ahmed","utilization_percent":100,"department":"Software"},{"id":180,"name":"Muhammad Hassan Akram","utilization_percent":100,"department":"Software"},{"id":46,"name":"Osama","utilization_percent":100,"department":"Software"}]}}</script>
+  <script>
+    function setOpen(button, open) {
+      const row = button.closest('tr');
+      const id = row && row.getAttribute('data-project');
+      if (!id) return;
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const chevron = button.querySelector('.chevron');
+      if (chevron) chevron.textContent = open ? '▼' : '▶';
+      document.querySelectorAll('tr.sub[data-parent="' + id + '"]').forEach((sub) => {
+        sub.classList.toggle('is-open', open);
+      });
+    }
+    document.querySelectorAll('button.expand').forEach((button) => {
+      button.addEventListener('click', () => setOpen(button, button.getAttribute('aria-expanded') !== 'true'));
+    });
+    document.querySelector('.expand-all')?.addEventListener('click', () => {
+      document.querySelectorAll('button.expand').forEach((button) => setOpen(button, true));
+    });
+    document.querySelector('.collapse-all')?.addEventListener('click', () => {
+      document.querySelectorAll('button.expand').forEach((button) => setOpen(button, false));
+    });
+    const dialog = document.getElementById('shared-dialog');
+    const dialogTitle = document.getElementById('shared-title');
+    const dialogBody = document.getElementById('shared-body');
+    const dataNode = document.getElementById('shared-data');
+    const listData = dataNode ? JSON.parse(dataNode.textContent) : { resources: {} };
+    function openResources(key, label) {
+      if (!dialog || !dialogTitle || !dialogBody) return;
+      const people = (listData.resources && listData.resources[key]) || [];
+      dialogTitle.textContent = 'Resources — ' + label;
+      dialogBody.replaceChildren();
+      const table = document.createElement('table');
+      table.className = 'project-people';
+      table.innerHTML = '<thead><tr><th>Name</th><th class="num">Utilization</th></tr></thead>';
+      const tbody = document.createElement('tbody');
+      for (const person of people) {
+        const row = document.createElement('tr');
+        const nameCell = document.createElement('td');
+        nameCell.textContent = person.name;
+        if (person.department) {
+          const type = document.createElement('span');
+          type.className = 'shared-person-type';
+          type.textContent = ' · ' + person.department;
+          nameCell.append(type);
+        }
+        const utilizationCell = document.createElement('td');
+        utilizationCell.className = 'num';
+        utilizationCell.textContent = person.utilization_percent + '%';
+        row.append(nameCell, utilizationCell);
+        tbody.append(row);
+      }
+      if (!people.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 2;
+        cell.textContent = 'No resources.';
+        row.append(cell);
+        tbody.append(row);
+      }
+      table.append(tbody);
+      dialogBody.append(table);
+      dialog.hidden = false;
+    }
+    document.body.addEventListener('click', (event) => {
+      const button = event.target.closest && event.target.closest('.count-btn');
+      if (button) {
+        event.preventDefault();
+        openResources(button.dataset.key, button.dataset.label || '');
+        return;
+      }
+      if (!dialog || dialog.hidden) return;
+      if (event.target.closest('.shared-close') || event.target === dialog) dialog.hidden = true;
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && dialog && !dialog.hidden) dialog.hidden = true;
+    });
+</script>
+</body>
+</html>

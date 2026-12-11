@@ -430,17 +430,37 @@ def _clean_optional_id(value, invalid: str) -> int | None:
     return value
 
 
+def _clean_line(value) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Expected text")
+    text = " ".join(value.split())
+    if not text:
+        return None
+    if len(text) > 255:
+        raise ValueError("Description is too long")
+    return text
+
+
 class ViewSetCreate(APIModel):
     name: str
+    description: str | None = None
 
     @field_validator("name", mode="before")
     @classmethod
     def name_clean(cls, value):
         return _clean_name(value, required=True)
 
+    @field_validator("description", mode="before")
+    @classmethod
+    def description_clean(cls, value):
+        return _clean_line(value)
+
 
 class ViewSetPatch(APIModel):
     name: str | None = None
+    description: str | None = None
 
     @field_validator("name", mode="before")
     @classmethod
@@ -448,6 +468,11 @@ class ViewSetPatch(APIModel):
         if value is None:
             return None
         return _clean_name(value, required=True)
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def description_clean(cls, value):
+        return _clean_line(value)
 
     @model_validator(mode="after")
     def reject_blank_name(self):
@@ -459,6 +484,7 @@ class ViewSetPatch(APIModel):
 class ViewSetOut(APIModel):
     id: int
     name: str
+    description: str | None = None
     position: int
 
 

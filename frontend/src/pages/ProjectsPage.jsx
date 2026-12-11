@@ -21,6 +21,7 @@ import {
   updateProjectSection,
 } from '../api.js';
 import ChoiceCombobox from '../components/ViewCombobox.jsx';
+import ExportReportsDialog from './ExportReportsDialog.jsx';
 import ProjectUsersDialog, { UsersButton } from './ProjectUsersDialog.jsx';
 import SubActivityDialog from './SubActivityDialog.jsx';
 import { pmoReportStatus } from './reportTone.js';
@@ -537,6 +538,7 @@ export default function ProjectsPage({
   const [sectionMenu, setSectionMenu] = useState(null);
   const [loading, setLoading] = useState(true);
   const [usersProject, setUsersProject] = useState(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const [editingSub, setEditingSub] = useState(null);
   const [person, setPerson] = useState(null);
   const requestId = useRef(0);
@@ -551,6 +553,9 @@ export default function ProjectsPage({
   const openGroupId = group && /^\d+$/.test(group) ? Number(group) : null;
   const openGroup = groups.find((item) => item.id === openGroupId) || null;
   const namedSet = Boolean(!resourceId && setId && setId !== 'all');
+  const selectedSet = namedSet
+    ? viewSets.find((item) => String(item.id) === String(setId)) || null
+    : null;
   const allMode = !resourceId && !group && !namedSet;
   const groupViewIds = namedSet
     ? new Set(
@@ -1070,8 +1075,12 @@ export default function ProjectsPage({
             ? 'Projects this person is assigned to.'
             : 'Views filter this list. A project can sit in more than one view.'}</p>
         </div>
+        <div className="header-actions">
+          <button type="button" className="btn btn--secondary" onClick={() => setExportOpen(true)}>
+            Export reports
+          </button>
         {canEdit ? (
-          <div className="header-actions">
+          <>
             {openGroup || allMode ? (
               <>
                 <button type="button" className="btn btn--secondary" onClick={() => openSectionForm()}>
@@ -1090,8 +1099,9 @@ export default function ProjectsPage({
             <button type="button" className="btn btn--primary" onClick={openProjectForm}>
               New project
             </button>
-          </div>
+          </>
         ) : null}
+        </div>
       </header>
       <nav className="view-bar" aria-label="Views">
         {namedSet ? null : (
@@ -1118,7 +1128,9 @@ export default function ProjectsPage({
         ) : null}
       </nav>
       {error ? <p className="banner" role="alert">{error}</p> : null}
-      {openGroup?.description ? <p className="view-tools muted">{openGroup.description}</p> : null}
+      {openGroup?.description || selectedSet?.description ? (
+        <p className="view-tools muted">{openGroup?.description || selectedSet.description}</p>
+      ) : null}
       <div className="toolbar">
         <label className="search-field">
           <span className="sr-only">Search projects</span>
@@ -1346,6 +1358,7 @@ export default function ProjectsPage({
           }}
         />
       ) : null}
+      {exportOpen ? <ExportReportsDialog onClose={() => setExportOpen(false)} /> : null}
       {sectionMenu ? (
         <SectionMenu
           menu={sectionMenu}

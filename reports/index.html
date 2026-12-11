@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Engineering Portfolio Overview</title>
+  <style>
+    :root {
+      --ink: #1c2430;
+      --muted: #5c6570;
+      --rule: #d8dde3;
+      --paper: #ffffff;
+      --wash: #f4f6f8;
+      --navy: #16324f;
+      --navy-2: #1e4a73;
+      --gold: #c9a227;
+      --sw: #0f766e;
+      --dv: #4338ca;
+      --ai: #0369a1;
+      --na: #15803d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #e8ecef;
+      font: 15px/1.55 "Calibri", "Segoe UI", Arial, sans-serif;
+    }
+    a { color: var(--navy-2); }
+    .page {
+      max-width: 1080px;
+      margin: 28px auto 48px;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+    }
+    header.mast {
+      background: linear-gradient(120deg, #0f2740 0%, #1e4a73 58%, #0f766e 100%);
+      color: #fff;
+      padding: 32px 40px 28px;
+      border-bottom: 5px solid var(--gold);
+    }
+    .eyebrow {
+      margin: 0;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      opacity: 0.78;
+    }
+    header.mast h1 {
+      margin: 8px 0 8px;
+      font-size: 32px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+    header.mast .sub { margin: 0; font-size: 15.5px; line-height: 1.45; opacity: 0.92; }
+    .body { padding: 22px 40px 40px; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin: 0 0 8px;
+    }
+    .kpi {
+      border: 1px solid var(--rule);
+      border-left: 6px solid var(--navy);
+      padding: 6px 14px 7px;
+      background: #eef4fb;
+    }
+    .kpi.teal { border-left-color: var(--sw); background: #f0fdfa; }
+    .kpi b {
+      display: block;
+      font-size: 30px;
+      font-weight: 700;
+      color: var(--navy);
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi.teal b { color: var(--sw); }
+    .kpi span {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+    h2 {
+      margin: 28px 0 12px;
+      padding: 8px 0 8px 12px;
+      border-left: 5px solid var(--navy-2);
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--navy-2);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--rule);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 600;
+      background: var(--wash);
+    }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tr.total td { font-weight: 700; background: #f7fafc; }
+    .notes { color: var(--muted); font-size: 13.5px; }
+    .dist-row { display: flex; align-items: center; gap: 12px; }
+    .bar {
+      flex: 1;
+      min-width: 72px;
+      height: 8px;
+      background: var(--wash);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .bar > span { display: block; height: 100%; background: var(--navy-2); }
+    .pct {
+      min-width: 3.4em;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    p.section-note {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    p.disclaimer {
+      margin: 28px 0 0;
+      padding-top: 14px;
+      border-top: 1px solid var(--rule);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .tag.sw { background: var(--sw); }
+    .tag.dv { background: var(--dv); }
+    .tag.ai { background: var(--ai); }
+    .tag.na { background: var(--na); }
+    .tag a { color: #fff; }
+    a.view-link {
+      font-weight: 600;
+      text-decoration: none;
+      border-bottom: 2px solid currentColor;
+      padding-bottom: 1px;
+    }
+    a.view-link.sw { color: var(--sw); }
+    a.view-link.dv { color: var(--dv); }
+    a.view-link.ai { color: var(--ai); }
+    a.view-link.na { color: var(--na); }
+    @media (max-width: 860px) {
+      .page { margin: 0; border: 0; }
+      header.mast, .body { padding-left: 18px; padding-right: 18px; }
+      header.mast h1 { font-size: 26px; }
+      .kpis { grid-template-columns: 1fr 1fr; }
+      th, td { padding: 8px 6px; }
+      .bar { min-width: 40px; }
+      .dist-row { gap: 8px; }
+    }
+    @media print {
+      body { background: #fff; }
+      .page { margin: 0; border: 0; max-width: none; }
+      a { text-decoration: none; }
+      header.mast, th, .kpi, .tag, a.view-link, .bar, .bar > span { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    }
+</style>
+</head>
+<body>
+  <div class="page">
+    <header class="mast">
+      <p class="eyebrow">PM Tool</p>
+      <h1>Engineering Portfolio Overview</h1>
+      <p class="sub">Week 50 · 11 Dec 2026</p>
+    </header>
+    <div class="body">
+      <div class="kpis">
+        <div class="kpi"><b>51</b><span>Projects</span></div>
+        <div class="kpi teal"><b>163</b><span>Unique engineers</span></div>
+        <div class="kpi"><b>5</b><span>Customer &amp; Internal Portfolios</span></div>
+        <div class="kpi"><b>4</b><span>Engineering Teams</span></div>
+        <div class="kpi"><b>7</b><span>Workstreams</span></div>
+      </div>
+      <h2>Customer &amp; Internal Portfolios</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Customer &amp; Internal Portfolios</th>
+            <th class="num">Projects</th>
+            <th class="num">Engineers</th>
+            <th>Workforce reach</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="tag sw"><a href="portfolio-report%20Altera.html">Altera</a></span></td>
+            <td class="num">40</td>
+            <td class="num">144</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:88.3%"></span></span><span class="pct">88.3%</span></div></td>
+          </tr><tr>
+            <td><span class="tag dv"><a href="portfolio-report%20Danger%20Devices.html">Danger Devices</a></span></td>
+            <td class="num">1</td>
+            <td class="num">3</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:1.8%"></span></span><span class="pct">1.8%</span></div></td>
+          </tr><tr>
+            <td><span class="tag ai"><a href="portfolio-report%20Silicon%20Box%20Project.html">Silicon Box Project</a></span></td>
+            <td class="num">4</td>
+            <td class="num">5</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:3.1%"></span></span><span class="pct">3.1%</span></div></td>
+          </tr><tr>
+            <td><span class="tag na"><a href="portfolio-report%20ARM.html">ARM</a></span></td>
+            <td class="num">3</td>
+            <td class="num">49</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:30.1%"></span></span><span class="pct">30.1%</span></div></td>
+          </tr><tr>
+            <td><span class="tag sw"><a href="portfolio-report%20Logic%20Silicon.html">Logic Silicon</a></span></td>
+            <td class="num">3</td>
+            <td class="num">7</td>
+            <td class="dist"><div class="dist-row"><span class="bar"><span style="width:4.3%"></span></span><span class="pct">4.3%</span></div></td>
+          </tr>
+          <tr class="total">
+            <td>Portfolio total</td>
+            <td class="num">51</td>
+            <td class="num">163</td>
+            <td class="num">100%</td>
+          </tr>
+        </tbody>
+      </table><p class="section-note">Workforce reach indicates the percentage of the overall engineering workforce participating in each portfolio, not actual utilization.<br>Engineers may contribute to multiple portfolios.</p><h2>Engineering Teams</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Engineering Teams</th>
+            <th class="num">Projects</th>
+            <th class="num">Engineers</th>
+            <th>Customer / Program coverage</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><a class="view-link dv" href="portfolio-report%20Software.html">Software</a></td>
+            <td class="num">7</td>
+            <td class="num">37</td>
+            <td class="notes">Altera, ARM</td>
+          </tr><tr>
+            <td><a class="view-link ai" href="portfolio-report%20Hardware.html">Hardware</a></td>
+            <td class="num">13</td>
+            <td class="num">48</td>
+            <td class="notes">Altera, ARM, KM, Zero System, DV, Embedded IP</td>
+          </tr><tr>
+            <td><a class="view-link na" href="portfolio-report%20Analog%20Design.html">Analog Design</a></td>
+            <td class="num">9</td>
+            <td class="num">15</td>
+            <td class="notes">Altera, Silicon Box Project</td>
+          </tr><tr>
+            <td><a class="view-link sw" href="portfolio-report%20KM%20PD%20Project.html">KM PD Project</a></td>
+            <td class="num">3</td>
+            <td class="num">24</td>
+            <td class="notes">KM PD Project</td>
+          </tr>
+          <tr class="total">
+            <td>Total</td>
+            <td class="num">32</td>
+            <td class="num">121</td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table><h2>Workstreams</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Workstreams</th>
+            <th class="num">Projects</th>
+            <th class="num">Engineers</th>
+            <th>Customer / Program coverage</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><a class="view-link dv" href="portfolio-report%20KM.html">KM</a></td>
+            <td class="num">9</td>
+            <td class="num">19</td>
+            <td class="notes">Altera, Hardware, DV</td>
+          </tr><tr>
+            <td><a class="view-link ai" href="portfolio-report%20Zero%20System.html">Zero System</a></td>
+            <td class="num">1</td>
+            <td class="num">2</td>
+            <td class="notes">Hardware</td>
+          </tr><tr>
+            <td><a class="view-link na" href="portfolio-report%20DV.html">DV</a></td>
+            <td class="num">10</td>
+            <td class="num">17</td>
+            <td class="notes">Altera, Hardware, KM, Embedded IP</td>
+          </tr><tr>
+            <td><a class="view-link sw" href="portfolio-report%20Embedded%20IP.html">Embedded IP</a></td>
+            <td class="num">3</td>
+            <td class="num">4</td>
+            <td class="notes">Altera, Hardware, DV</td>
+          </tr><tr>
+            <td><a class="view-link dv" href="portfolio-report%20AI%20Skills.html">AI Skills</a></td>
+            <td class="num">4</td>
+            <td class="num">9</td>
+            <td class="notes">Altera</td>
+          </tr><tr>
+            <td><a class="view-link ai" href="portfolio-report%20Physical%20AI.html">Physical AI</a></td>
+            <td class="num">7</td>
+            <td class="num">6</td>
+            <td class="notes">Altera</td>
+          </tr><tr>
+            <td><a class="view-link na" href="portfolio-report%20Cogni%20Chip.html">Cogni Chip</a></td>
+            <td class="num">1</td>
+            <td class="num">5</td>
+            <td class="notes">Cogni Chip</td>
+          </tr>
+          <tr class="total">
+            <td>Total</td>
+            <td class="num">35</td>
+            <td class="num">49</td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="disclaimer">Disclaimer. This report was produced by AI-assisted software and may contain errors. Please report any discrepancy you find.</p>
+    </div>
+  </div>
+</body>
+</html>
