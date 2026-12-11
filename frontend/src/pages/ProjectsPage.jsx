@@ -11,7 +11,6 @@ import {
   getResource,
   listAllSections,
   listLifecycle,
-  listProjectSections,
   listProjects,
   listTags,
   moveAllSection,
@@ -24,7 +23,7 @@ import ChoiceCombobox from '../components/ViewCombobox.jsx';
 import ExportReportsDialog from './ExportReportsDialog.jsx';
 import ProjectUsersDialog, { UsersButton } from './ProjectUsersDialog.jsx';
 import SubActivityDialog from './SubActivityDialog.jsx';
-import { pmoReportStatus } from './reportTone.js';
+import { isDelayedReport, pmoReportStatus, reportDelayLabel } from './reportTone.js';
 
 const emptyForm = {
   name: '',
@@ -39,10 +38,41 @@ const emptyForm = {
 const emptyView = { name: '', description: '' };
 const emptySection = { name: '', id: null };
 
-function compareViews(left, right) {
-  const byName = left.name.localeCompare(right.name, undefined, { sensitivity: 'base' });
-  if (byName !== 0) return byName;
-  return left.id - right.id;
+function compareAutoSections(left, right, rank) {
+  const length = Math.min(left.ids.length, right.ids.length);
+  for (let index = 0; index < length; index += 1) {
+    const diff = (rank.get(left.ids[index]) ?? 0) - (rank.get(right.ids[index]) ?? 0);
+    if (diff) return diff;
+  }
+  return left.ids.length - right.ids.length;
+}
+
+function autoViewSections(projects, viewId, viewOrder) {
+  const rank = new Map();
+  (viewOrder || []).forEach((item, index) => rank.set(item.id, index));
+  let next = rank.size;
+  const buckets = new Map();
+  const unheaded = [];
+  for (const row of projects) {
+    const others = (row.groups || []).filter((item) => item.id !== viewId);
+    if (!others.length) {
+      unheaded.push(row);
+      continue;
+    }
+    for (const item of others) {
+      if (!rank.has(item.id)) rank.set(item.id, next++);
+    }
+    const ids = others.map((item) => item.id);
+    const key = ids.join(',');
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { id: key, name: others.map((item) => item.name).join('/'), ids, rows: [] };
+      buckets.set(key, bucket);
+    }
+    bucket.rows.push(row);
+  }
+  const sections = [...buckets.values()].sort((left, right) => compareAutoSections(left, right, rank));
+  return { unheaded, sections };
 }
 
 function sectionIdOf(row, viewId, knownIds) {
@@ -400,19 +430,17 @@ function ProjectRow({
   onOpen,
   onOpenUsers,
   onArchive,
-  onSelectGroup,
   onDragStart,
   onDragEnd,
-  viewIds = null,
 }) {
   const noPmo = !row.reports_with_pmo;
   const reportStatus = noPmo ? '' : pmoReportStatus(row);
+  const delay = reportDelayLabel(row);
   const isSub = Boolean(row.parent_id);
   const rowClass = [
     noPmo ? 'project-row--no-pmo' : (reportStatus ? `project-row--report-${reportStatus}` : ''),
     isSub ? 'project-row--sub' : '',
   ].filter(Boolean).join(' ') || undefined;
-  const listedViews = [...(row.groups || [])].filter((item) => !viewIds || viewIds.has(item.id));
 
   function onContextMenu(event) {
     if (!canPickSection) return;
@@ -443,6 +471,9 @@ function ProjectRow({
         <span className="name-cell">
           <button type="button" className="link project-name" onClick={() => onOpen(row.id)}>{row.name}</button>
           {noPmo ? <span className="flag flag--no-pmo" title="Not reporting with PMO">No PMO</span> : null}
+          {delay ? (
+            <span className={`flag flag--report-${delay.status}`} title={delay.title}>{delay.text}</span>
+          ) : null}
         </span>
       </td>
       <td className="subs-col">
@@ -454,23 +485,6 @@ function ProjectRow({
       </td>
       <td className="desc-cell" title={row.description || undefined}>
         {row.description ? <div className="desc-clamp">{row.description}</div> : <span className="muted">—</span>}
-      </td>
-      <td className="views-cell">
-        {listedViews.length > 0 ? (
-          <ul className="label-list">
-            {[...listedViews].sort(compareViews).map((group) => (
-              <li key={group.id}>
-                <button
-                  type="button"
-                  className="label-chip label-chip--link"
-                  onClick={() => onSelectGroup(String(group.id))}
-                >
-                  {group.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : <span className="muted">—</span>}
       </td>
       <td className="people-col">
         <UsersButton count={row.resource_count ?? row.assignment_count} onClick={() => onOpenUsers(row)} />
@@ -539,6 +553,7 @@ export default function ProjectsPage({
   const [loading, setLoading] = useState(true);
   const [usersProject, setUsersProject] = useState(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [delayedOnly, setDelayedOnly] = useState(false);
   const [editingSub, setEditingSub] = useState(null);
   const [person, setPerson] = useState(null);
   const requestId = useRef(0);
@@ -557,13 +572,6 @@ export default function ProjectsPage({
     ? viewSets.find((item) => String(item.id) === String(setId)) || null
     : null;
   const allMode = !resourceId && !group && !namedSet;
-  const groupViewIds = namedSet
-    ? new Set(
-      groups
-        .filter((item) => String(item.view_set_id) === String(setId))
-        .map((item) => item.id),
-    )
-    : null;
 
   useEffect(() => {
     setSectionMenu(null);
@@ -683,13 +691,13 @@ export default function ProjectsPage({
   }, [showViewForm]);
 
   useEffect(() => {
-    if (!openGroupId && !allMode) {
+    if (!allMode) {
       setSections([]);
       return undefined;
     }
     let active = true;
     setSections([]);
-    const request = openGroupId ? listProjectSections(openGroupId) : listAllSections();
+    const request = listAllSections();
     request
       .then((next) => {
         if (active) setSections(next);
@@ -702,7 +710,7 @@ export default function ProjectsPage({
     return () => {
       active = false;
     };
-  }, [openGroupId, allMode]);
+  }, [allMode]);
 
   useEffect(() => {
     const dialog = sectionDialogRef.current;
@@ -1011,22 +1019,30 @@ export default function ProjectsPage({
     }
   }
 
-  const emptyLabel = appliedQ
+  const roots = rows.filter((row) => !row.parent_id);
+  const delayedCount = roots.filter((row) => isDelayedReport(row)).length;
+  const projects = delayedOnly ? roots.filter((row) => isDelayedReport(row)) : roots;
+  const listFiltered = Boolean(appliedQ) || delayedOnly;
+  const emptyLabel = appliedQ && roots.length === 0
     ? 'No projects match.'
-    : resourceId
-      ? 'No projects for this person.'
-      : openGroup
-        ? 'No projects in this view.'
-        : group === 'none'
-          ? 'Every project is in a view.'
-          : namedSet
-            ? 'No projects in this group.'
-            : 'No projects yet.';
+    : delayedOnly
+      ? 'No projects with delayed reporting.'
+      : resourceId
+        ? 'No projects for this person.'
+        : openGroup
+          ? 'No projects in this view.'
+          : group === 'none'
+            ? 'Every project is in a view.'
+            : namedSet
+              ? 'No projects in this group.'
+              : 'No projects yet.';
 
-  const projects = rows.filter((row) => !row.parent_id);
-  const grouped = Boolean((openGroupId || allMode) && sections.length > 0);
-  const canArrange = Boolean(canEdit && grouped && !appliedQ);
-  const canReorderSections = Boolean(canEdit && grouped && !appliedQ && sections.length > 1);
+  const auto = (openGroupId || allMode) ? autoViewSections(projects, openGroupId, groups) : null;
+  const autoSections = auto ? auto.sections.filter((section) => section.rows.length > 0) : [];
+  const autoGrouped = autoSections.length > 0;
+  const grouped = Boolean(allMode && sections.length > 0 && !autoGrouped);
+  const canArrange = Boolean(canEdit && grouped && !listFiltered);
+  const canReorderSections = Boolean(canEdit && grouped && !listFiltered && sections.length > 1);
   const canPickSection = Boolean(canEdit && grouped);
   const knownSectionIds = new Set(sections.map((item) => item.id));
   const looseRows = grouped
@@ -1034,12 +1050,12 @@ export default function ProjectsPage({
     : [];
   const visibleSections = grouped
     ? sections.filter((section) => (
-      !appliedQ || projects.some((row) => placedSectionId(row, openGroupId, knownSectionIds) === section.id)
+      !listFiltered || projects.some((row) => placedSectionId(row, openGroupId, knownSectionIds) === section.id)
     ))
     : [];
-  const showLoose = grouped && (!appliedQ || looseRows.length > 0);
-  const columnCount = 6 + (canEdit ? 1 : 0) + (canArrange ? 1 : 0);
-  const showEmpty = !loading && projects.length === 0 && (!grouped || Boolean(appliedQ));
+  const showLoose = grouped && (!listFiltered || looseRows.length > 0);
+  const columnCount = 5 + (canEdit ? 1 : 0) + (canArrange ? 1 : 0);
+  const showEmpty = !loading && projects.length === 0 && (!grouped || listFiltered);
 
   function renderProject(row) {
     return (
@@ -1055,10 +1071,8 @@ export default function ProjectsPage({
         onOpen={row.parent_id ? () => setEditingSub(row) : onOpenProject}
         onOpenUsers={openUsers}
         onArchive={onArchive}
-        onSelectGroup={selectListedView}
         onDragStart={onDragStartProject}
         onDragEnd={onDragEndProject}
-        viewIds={groupViewIds}
       />
     );
   }
@@ -1081,17 +1095,10 @@ export default function ProjectsPage({
           </button>
         {canEdit ? (
           <>
-            {openGroup || allMode ? (
-              <>
-                <button type="button" className="btn btn--secondary" onClick={() => openSectionForm()}>
-                  New section
-                </button>
-                {openGroup ? (
-                  <button type="button" className="btn btn--secondary" onClick={openEditView}>
-                    Edit view
-                  </button>
-                ) : null}
-              </>
+            {openGroup ? (
+              <button type="button" className="btn btn--secondary" onClick={openEditView}>
+                Edit view
+              </button>
             ) : null}
             <button type="button" className="btn btn--secondary" onClick={openViewForm}>
               New view
@@ -1140,6 +1147,14 @@ export default function ProjectsPage({
             onChange={(event) => setQ(event.target.value)}
           />
         </label>
+        <button
+          type="button"
+          className={delayedOnly ? 'btn btn--primary' : 'btn btn--secondary'}
+          aria-pressed={delayedOnly}
+          onClick={() => setDelayedOnly((current) => !current)}
+        >
+          {delayedCount > 0 ? `Delayed (${delayedCount})` : 'Delayed'}
+        </button>
       </div>
       {canEdit ? (
         <>
@@ -1282,14 +1297,27 @@ export default function ProjectsPage({
               <th className="name-col">Name</th>
               <th className="subs-col">Sub-activities</th>
               <th className="desc-cell">Description</th>
-              <th className="views-cell">Views</th>
               <th className="people-col">People</th>
               <th className="status-col">Status</th>
               {canEdit ? <th className="archive-col"><span className="sr-only">Archive</span></th> : null}
             </tr>
           </thead>
           <tbody>
-            {grouped ? (
+            {autoGrouped ? (
+              <>
+                {auto.unheaded.map((row) => renderProject(row))}
+                {autoSections.map((section) => (
+                  <SectionGroup
+                    key={section.id}
+                    section={section}
+                    title={openGroup ? `${openGroup.name}/${section.name}` : undefined}
+                    rows={section.rows}
+                    columnCount={columnCount}
+                    renderProject={renderProject}
+                  />
+                ))}
+              </>
+            ) : grouped ? (
               <>
                 {visibleSections.map((section, index) => (
                   <SectionGroup

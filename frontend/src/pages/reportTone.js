@@ -39,3 +39,18 @@ export function pmoReportStatus(project) {
   if (days >= project.report_cadence_days) return 'late';
   return 'current';
 }
+
+export function isDelayedReport(project) {
+  const status = pmoReportStatus(project);
+  return status === 'late' || status === 'overdue';
+}
+
+export function reportDelayLabel(project) {
+  const status = pmoReportStatus(project);
+  if (status !== 'late' && status !== 'overdue') return null;
+  const reportDate = reportDay(project.latest_report_at);
+  if (!reportDate) return { status, text: 'Late', title: 'No status report yet' };
+  const days = calendarDaysBetween(reportDate, localToday());
+  const ago = days === 1 ? 'Last report 1 day ago' : `Last report ${days} days ago`;
+  return { status, text: status === 'overdue' ? 'Overdue' : 'Late', title: ago };
+}

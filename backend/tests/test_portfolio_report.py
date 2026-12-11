@@ -1,25 +1,56 @@
-from tests.conftest import create_department, create_person, create_project
+from tests.conftest import create_department, create_designation, create_person, create_project
 
 from app.services.portfolio_report import combine_resources
 
 
 def test_combine_resources_sums_the_same_person():
     rows = combine_resources(
-        [{"id": 1, "name": "Ada", "department_name": "Software", "utilization_percent": 60}],
+        [{
+            "id": 1,
+            "name": "Ada",
+            "department_name": "Software",
+            "designation_name": "",
+            "utilization_percent": 60,
+        }],
         [
-            {"id": 1, "name": "Ada", "department_name": "Software", "utilization_percent": 40},
+            {
+                "id": 1,
+                "name": "Ada",
+                "department_name": "Software",
+                "designation_name": "Staff engineer",
+                "utilization_percent": 40,
+            },
             {"id": 2, "name": "Grace", "department_name": "Hardware", "utilization_percent": 100},
         ],
     )
     assert rows == [
-        {"id": 1, "name": "Ada", "department_name": "Software", "utilization_percent": 100},
-        {"id": 2, "name": "Grace", "department_name": "Hardware", "utilization_percent": 100},
+        {
+            "id": 1,
+            "name": "Ada",
+            "department_name": "Software",
+            "designation_name": "Staff engineer",
+            "utilization_percent": 100,
+        },
+        {
+            "id": 2,
+            "name": "Grace",
+            "department_name": "Hardware",
+            "designation_name": "",
+            "utilization_percent": 100,
+        },
     ]
 
 
 def test_portfolio_report_nests_views_and_skips_closed_work(client):
     department = create_department(client)
-    ada = create_person(client, name="Ada Lovelace", email="ada@example.com", department_id=department["id"])
+    title = create_designation(client, name="Staff engineer")
+    ada = create_person(
+        client,
+        name="Ada Lovelace",
+        email="ada@example.com",
+        department_id=department["id"],
+        designation_id=title["id"],
+    )
     grace = create_person(client, name="Grace Hopper", email="grace@example.com", department_id=department["id"])
     companies = client.post(
         "/api/view-sets",
@@ -99,6 +130,13 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
         status="assessment",
         group_ids=[altera.json()["id"]],
     )
+    shipped = create_project(
+        client,
+        name="Shipped",
+        status="completed",
+        group_ids=[altera.json()["id"]],
+        reports_with_pmo=True,
+    )
     old = create_project(
         client,
         name="Old",
@@ -107,6 +145,7 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
     )
     archived = client.post(f"/api/projects/{old['id']}/archive")
     assert archived.status_code == 200, archived.text
+    assert shipped["id"] and not shipped.get("archived")
     bench = create_project(
         client,
         name="Bench rig",
@@ -116,6 +155,16 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
     )
     assert draft["status"] == "assessment"
     assert quiet["id"] and bench["id"]
+    formatted_body = (
+        "<p>Ship <strong>Friday</strong></p>"
+        "<p><br></p>"
+        '<ul><li><span style="color:#dc2626">Blocked</span></li></ul>'
+    )
+    formatted = client.post(
+        f"/api/projects/{bench['id']}/status-reports",
+        json={"body": formatted_body},
+    )
+    assert formatted.status_code == 201, formatted.text
 
     client.set_roles(["user"])
     report = client.get("/api/portfolio-report")
@@ -130,8 +179,12 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
     assert list(by_name) == ["Altera", "Software"]
 
     altera_view = by_name["Altera"]
-    assert altera_view["project_count"] == 2
-    assert [project["name"] for project in altera_view["projects"]] == ["Nimbus", "Quiet"]
+    assert altera_view["project_count"] == 3
+    assert [project["name"] for project in altera_view["projects"]] == ["Nimbus", "Quiet", "Shipped"]
+    assert "Old" not in [project["name"] for project in altera_view["projects"]]
+    shipped_row = altera_view["projects"][2]
+    assert shipped_row["status"] == "completed"
+    assert shipped_row["status_label"] == "Completed"
     nimbus_row = altera_view["projects"][0]
     assert nimbus_row["description"] == "Parent chip"
     assert nimbus_row["status_label"] == "In Progress"
@@ -141,15 +194,15 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
     ]
     assert nimbus_row["status_text"] is None
     assert [
-        (person["name"], person["department_name"], person["utilization_percent"])
+        (person["name"], person["department_name"], person["designation_name"], person["utilization_percent"])
         for person in nimbus_row["resources"]
     ] == [
-        ("Ada Lovelace", "Engineering", 60),
-        ("Grace Hopper", "Engineering", 40),
+        ("Ada Lovelace", "Engineering", "Staff engineer", 60),
+        ("Grace Hopper", "Engineering", "", 40),
     ]
     assert [sub["name"] for sub in nimbus_row["sub_projects"]] == ["Bring-up"]
     child = nimbus_row["sub_projects"][0]
-    assert child["status_text"] == "Board is up\nStill blocked"
+    assert child["status_text"] == "<p>Board is up</p><p>Still blocked</p>"
     assert child["flag"] == "risk"
     assert child["flag_label"] == "Risk"
     assert child["stale"] is True
@@ -175,3 +228,4 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
     loose_group = body["groups"][1]
     assert loose_group["views"][0]["name"] == "Bench"
     assert loose_group["views"][0]["projects"][0]["status_label"] == "Closing"
+    assert loose_group["views"][0]["projects"][0]["status_text"] == formatted_body

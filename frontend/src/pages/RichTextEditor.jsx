@@ -201,6 +201,269 @@ function restoreCaret(marker, root) {
   selection?.addRange(range);
 }
 
+function colorValue(el) {
+  if (!el || el.nodeType !== Node.ELEMENT_NODE) return null;
+  const tag = el.tagName;
+  if (tag === 'FONT') {
+    const raw = (el.getAttribute('color') || '').trim();
+    return raw || null;
+  }
+  if (tag !== 'SPAN') return null;
+  const style = el.getAttribute('style') || '';
+  if (/url\s*\(|expression\s*\(|javascript\s*:/i.test(style)) return null;
+  const declared = [...style.matchAll(/(?:^|;)\s*color\s*:\s*([^;]+)/gi)];
+  if (!declared.length) return null;
+  return declared[declared.length - 1][1].trim() || null;
+}
+
+function nearestColorSpan(node, root) {
+  let current = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentNode;
+  while (current && current !== root) {
+    if (colorValue(current)) return current;
+    current = current.parentNode;
+  }
+  return null;
+}
+
+function meaningfulText(root) {
+  const nodes = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let current = walker.nextNode();
+  while (current) {
+    if (current.data.replace(/\u200b/g, '')) nodes.push(current);
+    current = walker.nextNode();
+  }
+  return nodes;
+}
+
+function setElementColor(el, color) {
+  if (el.tagName === 'FONT') {
+    const span = document.createElement('span');
+    span.style.color = color;
+    while (el.firstChild) span.appendChild(el.firstChild);
+    el.replaceWith(span);
+    return span;
+  }
+  el.style.color = color;
+  return el;
+}
+
+function splitCarrierAround(node) {
+  const span = node.parentNode;
+  if (!span?.parentNode) return node;
+  const after = span.cloneNode(false);
+  let sibling = node.nextSibling;
+  while (sibling) {
+    const next = sibling.nextSibling;
+    after.appendChild(sibling);
+    sibling = next;
+  }
+  span.parentNode.insertBefore(node, span.nextSibling);
+  if (after.childNodes.length) node.parentNode.insertBefore(after, node.nextSibling);
+  if (!span.childNodes.length) span.remove();
+  return node;
+}
+
+function extractFromColorSpan(textNode, carrier) {
+  let node = textNode;
+  while (node.parentNode && node.parentNode !== carrier) {
+    const parent = node.parentNode;
+    const after = parent.cloneNode(false);
+    let sibling = node.nextSibling;
+    while (sibling) {
+      const next = sibling.nextSibling;
+      after.appendChild(sibling);
+      sibling = next;
+    }
+    parent.parentNode.insertBefore(node, parent.nextSibling);
+    if (after.childNodes.length) node.parentNode.insertBefore(after, node.nextSibling);
+    if (!parent.childNodes.length) parent.remove();
+  }
+  if (node.parentNode === carrier) splitCarrierAround(node);
+  return node;
+}
+
+function mergeSpan(span) {
+  if (!span?.parentNode || span.tagName !== 'SPAN') return span;
+  const color = span.style.color;
+  const prev = span.previousSibling;
+  if (prev?.nodeType === Node.ELEMENT_NODE && prev.tagName === 'SPAN' && prev.style.color === color) {
+    while (span.firstChild) prev.appendChild(span.firstChild);
+    span.remove();
+    span = prev;
+  }
+  const next = span.nextSibling;
+  if (next?.nodeType === Node.ELEMENT_NODE && next.tagName === 'SPAN' && next.style.color === color) {
+    while (next.firstChild) span.appendChild(next.firstChild);
+    next.remove();
+  }
+  return span;
+}
+
+function pruneEmptyColorSpans(root) {
+  [...root.querySelectorAll('span, font')].forEach((el) => {
+    if (el.dataset.colorBound) return;
+    const text = (el.textContent || '').replace(/\u200b/g, '').replace(/\u00a0/g, ' ').trim();
+    if (!text && !el.querySelector('br')) el.remove();
+  });
+}
+
+function applyFontColor(root, range, color) {
+  const endMarker = document.createElement('span');
+  endMarker.dataset.colorBound = 'end';
+  const startMarker = document.createElement('span');
+  startMarker.dataset.colorBound = 'start';
+  const endRange = range.cloneRange();
+  endRange.collapse(false);
+  const startRange = range.cloneRange();
+  startRange.collapse(true);
+  endRange.insertNode(endMarker);
+  startRange.insertNode(startMarker);
+
+  const painted = [];
+  try {
+    const nodes = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let current = walker.nextNode();
+    while (current) {
+      const afterStart = startMarker.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING;
+      const beforeEnd = endMarker.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_PRECEDING;
+      if (afterStart && beforeEnd && current.data.replace(/\u200b/g, '')) nodes.push(current);
+      current = walker.nextNode();
+    }
+    const skip = new Set();
+    nodes.forEach((textNode) => {
+      if (skip.has(textNode) || !textNode.parentNode) return;
+      const carrier = nearestColorSpan(textNode, root);
+      if (carrier) {
+        const texts = meaningfulText(carrier);
+        if (texts.length && texts.every((item) => nodes.includes(item))) {
+          texts.forEach((item) => skip.add(item));
+          painted.push(setElementColor(carrier, color));
+          return;
+        }
+        extractFromColorSpan(textNode, carrier);
+      }
+      if (!textNode.parentNode) return;
+      const span = document.createElement('span');
+      span.style.color = color;
+      textNode.parentNode.insertBefore(span, textNode);
+      span.appendChild(textNode);
+      painted.push(span);
+    });
+  } finally {
+    root.querySelectorAll('[data-color-bound]').forEach((marker) => marker.remove());
+    pruneEmptyColorSpans(root);
+    root.style.color = '';
+  }
+
+  const merged = [];
+  painted.forEach((span) => {
+    if (!span.isConnected) return;
+    const next = mergeSpan(span);
+    if (next?.isConnected && !merged.includes(next)) merged.push(next);
+  });
+  if (!merged.length) return;
+  const selection = window.getSelection();
+  const next = document.createRange();
+  next.setStartBefore(merged[0]);
+  next.setEndAfter(merged[merged.length - 1]);
+  selection?.removeAllRanges();
+  selection?.addRange(next);
+}
+
+function textNodesBetween(root, startMarker, endMarker) {
+  const nodes = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let current = walker.nextNode();
+  while (current) {
+    const afterStart = startMarker.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING;
+    const beforeEnd = endMarker.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_PRECEDING;
+    if (afterStart && beforeEnd && current.data.replace(/\u200b/g, '')) nodes.push(current);
+    current = walker.nextNode();
+  }
+  return nodes;
+}
+
+function placeMarkers(range) {
+  const endMarker = document.createElement('span');
+  endMarker.dataset.colorBound = 'end';
+  const startMarker = document.createElement('span');
+  startMarker.dataset.colorBound = 'start';
+  const endRange = range.cloneRange();
+  endRange.collapse(false);
+  const startRange = range.cloneRange();
+  startRange.collapse(true);
+  endRange.insertNode(endMarker);
+  startRange.insertNode(startMarker);
+  return { startMarker, endMarker };
+}
+
+function selectTextNodes(nodes) {
+  const live = nodes.filter((node) => node.isConnected && node.parentNode);
+  if (!live.length) return;
+  live.sort((left, right) => {
+    if (left === right) return 0;
+    return left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+  });
+  const selection = window.getSelection();
+  const next = document.createRange();
+  next.setStartBefore(live[0]);
+  next.setEndAfter(live[live.length - 1]);
+  selection?.removeAllRanges();
+  selection?.addRange(next);
+}
+
+function unwrapColor(node, root) {
+  let current = node;
+  let changed = false;
+  let guard = 0;
+  while (current && guard < 20) {
+    const carrier = nearestColorSpan(current, root);
+    if (!carrier) break;
+    current = extractFromColorSpan(current, carrier);
+    changed = true;
+    guard += 1;
+  }
+  return { node: current, changed };
+}
+
+function clearFontColor(root, range) {
+  const { startMarker, endMarker } = placeMarkers(range);
+  const cleared = [];
+  let changed = false;
+  try {
+    textNodesBetween(root, startMarker, endMarker).forEach((textNode) => {
+      const unwrapped = unwrapColor(textNode, root);
+      if (unwrapped.changed) changed = true;
+      if (unwrapped.node?.isConnected) cleared.push(unwrapped.node);
+    });
+  } finally {
+    root.querySelectorAll('[data-color-bound]').forEach((marker) => marker.remove());
+    pruneEmptyColorSpans(root);
+    root.style.color = '';
+  }
+  selectTextNodes(cleared);
+  return changed;
+}
+
+function splitColorAtCaret(root, range) {
+  if (!nearestColorSpan(range.startContainer, root)) return false;
+  const marker = document.createTextNode('\u200b');
+  range.insertNode(marker);
+  unwrapColor(marker, root);
+  pruneEmptyColorSpans(root);
+  root.style.color = '';
+  if (!marker.isConnected) return true;
+  const caret = document.createRange();
+  caret.setStart(marker, marker.data.length);
+  caret.collapse(true);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(caret);
+  return true;
+}
+
 function changeListLevel(root, direction) {
   const items = listItemsInSelection(root);
   if (!items.length) return false;
@@ -271,7 +534,17 @@ export default function RichTextEditor({ initialValue, onChange, disabled, label
     const selection = window.getSelection();
     const range = selection && selection.rangeCount ? selection.getRangeAt(0) : null;
     const inEditor = range && inside(node, range.startContainer) && inside(node, range.endContainer);
-    if (inEditor && range.collapsed) {
+    if (!inEditor) {
+      node.style.color = '';
+      emit();
+      return;
+    }
+    if (!color) {
+      const changed = range.collapsed ? splitColorAtCaret(node, range) : clearFontColor(node, range);
+      if (changed) emit();
+      return;
+    }
+    if (range.collapsed) {
       const span = document.createElement('span');
       span.style.color = color;
       const marker = document.createTextNode('\u200b');
@@ -282,12 +555,11 @@ export default function RichTextEditor({ initialValue, onChange, disabled, label
       caret.collapse(true);
       selection.removeAllRanges();
       selection.addRange(caret);
+      node.style.color = '';
       emit();
       return;
     }
-    document.execCommand('styleWithCSS', false, true);
-    document.execCommand('foreColor', false, color);
-    document.execCommand('styleWithCSS', false, false);
+    applyFontColor(node, range, color);
     emit();
   }
 
@@ -307,6 +579,17 @@ export default function RichTextEditor({ initialValue, onChange, disabled, label
           1.
         </button>
         <div className="rich-text__colors" role="group" aria-label="Font color">
+          <button
+            type="button"
+            className="rich-text__swatch rich-text__swatch--reset"
+            aria-label="Reset font color"
+            title="Default"
+            disabled={disabled}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => runColor('')}
+          >
+            A
+          </button>
           {REPORT_FONT_COLORS.map((color) => (
             <button
               key={color.value}

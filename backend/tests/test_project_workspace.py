@@ -244,6 +244,47 @@ def test_status_report_keeps_allowed_font_colors(client):
     )
 
 
+def test_status_report_patch_keeps_changed_font_color(client):
+    project = create_project(client, name="Nimbus")
+    created = client.post(
+        f"/api/projects/{project['id']}/status-reports",
+        json={"body": "<p>Hello</p>"},
+    )
+    assert created.status_code == 201, created.text
+    report_id = created.json()["id"]
+
+    blocked = client.patch(
+        f"/api/projects/{project['id']}/status-reports/{report_id}",
+        json={"body": '<p style="color:#dc2626">Hello</p>'},
+    )
+    assert blocked.status_code == 200, blocked.text
+    assert blocked.json()["body"] == '<p><span style="color:#dc2626">Hello</span></p>'
+
+    plain = client.patch(
+        f"/api/projects/{project['id']}/status-reports/{report_id}",
+        json={"body": '<p style="color:#111111">Hello</p>'},
+    )
+    assert plain.status_code == 200, plain.text
+    assert plain.json()["body"] == "<p>Hello</p>"
+
+    changed = client.patch(
+        f"/api/projects/{project['id']}/status-reports/{report_id}",
+        json={"body": '<p><span style="color:#2563eb">Hello</span></p>'},
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["body"] == '<p><span style="color:#2563eb">Hello</span></p>'
+
+    bold = client.patch(
+        f"/api/projects/{project['id']}/status-reports/{report_id}",
+        json={"body": '<p><strong style="color:#16a34a">Hello</strong></p>'},
+    )
+    assert bold.status_code == 200, bold.text
+    assert bold.json()["body"] == '<p><strong><span style="color:#16a34a">Hello</span></strong></p>'
+
+    listed = client.get(f"/api/projects/{project['id']}/status-reports")
+    assert listed.json()["items"][0]["body"] == '<p><strong><span style="color:#16a34a">Hello</span></strong></p>'
+
+
 def test_labels_are_a_catalog(client):
     first = _label(client, name="dv", title="Design verification")
     duplicate = client.post("/api/tags", json={"name": "DV", "title": "Again"})

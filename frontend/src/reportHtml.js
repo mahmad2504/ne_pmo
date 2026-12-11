@@ -10,6 +10,7 @@ export const REPORT_FONT_COLORS = [
 ];
 
 const FONT_COLOR_VALUES = new Set(REPORT_FONT_COLORS.map((color) => color.value));
+const COLOR_TAGS = new Set(['p', 'div', 'li', 'strong', 'b', 'em', 'i']);
 
 function normalizeFontColor(raw) {
   if (!raw) return null;
@@ -33,15 +34,19 @@ function normalizeFontColor(raw) {
   return FONT_COLOR_VALUES.has(normalized) ? normalized : null;
 }
 
-function fontColorOf(el) {
-  const tag = el.tagName.toLowerCase();
-  if (tag === 'font') return normalizeFontColor(el.getAttribute('color'));
-  if (tag !== 'span') return null;
+function declaredStyleColor(el) {
   const style = el.getAttribute('style') || '';
   if (/url\s*\(|expression\s*\(|javascript\s*:/i.test(style)) return null;
   const declared = [...style.matchAll(/(?:^|;)\s*color\s*:\s*([^;]+)/gi)];
   if (!declared.length) return null;
   return normalizeFontColor(declared[declared.length - 1][1]);
+}
+
+function fontColorOf(el) {
+  const tag = el.tagName.toLowerCase();
+  if (tag === 'font') return normalizeFontColor(el.getAttribute('color'));
+  if (tag === 'span' || COLOR_TAGS.has(tag)) return declaredStyleColor(el);
+  return null;
 }
 
 function escapeText(value) {
@@ -67,17 +72,25 @@ function serialize(node) {
     const inner = serialize(child);
     text += inner.text;
     const color = fontColorOf(child);
-    if (color) {
-      if (inner.text.replace(/\u00a0/g, ' ').trim() || /<br>/i.test(inner.html)) {
-        html += `<span style="color:${color}">${inner.html}</span>`;
+    const visible = inner.text.replace(/\u00a0/g, ' ').trim() || /<br>/i.test(inner.html);
+    if (tag === 'span' || tag === 'font') {
+      if (color) {
+        if (visible) html += `<span style="color:${color}">${inner.html}</span>`;
+        return;
       }
+      html += inner.html;
       return;
     }
     if (!ALLOWED.has(tag)) {
       html += inner.html;
       return;
     }
-    html += tag === 'br' ? '<br>' : `<${tag}>${inner.html}</${tag}>`;
+    if (tag === 'br') {
+      html += '<br>';
+      return;
+    }
+    const innerHtml = color && visible ? `<span style="color:${color}">${inner.html}</span>` : inner.html;
+    html += `<${tag}>${innerHtml}</${tag}>`;
   });
   return { html, text };
 }
@@ -327,4 +340,40 @@ export function sanitizeReportHtml(value) {
 
 export function reportHasText(value) {
   return sanitizeReportHtml(value) !== '';
+}
+
+function visibleText(node) {
+  return (node.textContent || '').replace(/\u200b/g, '').replace(/\u00a0/g, ' ').trim();
+}
+
+function isBlankBlock(node) {
+  if (node.nodeType !== Node.ELEMENT_NODE) return false;
+  const tag = node.tagName.toLowerCase();
+  if (tag === 'br') return true;
+  return !visibleText(node);
+}
+
+function htmlOf(nodes) {
+  const holder = document.createElement('div');
+  nodes.forEach((node) => holder.appendChild(node));
+  return serialize(holder).html.trim();
+}
+
+export function splitReportHtml(value) {
+  const source = String(value ?? '');
+  if (!/<[a-z]/i.test(source)) return null;
+  const clean = sanitizeReportHtml(source);
+  if (!clean || !/<[a-z]/i.test(clean)) return { plain: clean || '' };
+  const doc = new DOMParser().parseFromString(clean, 'text/html');
+  const nodes = [...doc.body.childNodes];
+  const splitAt = nodes.findIndex((node) => isBlankBlock(node));
+  if (splitAt === -1) return { lead: clean, rest: '' };
+  let restStart = splitAt + 1;
+  while (restStart < nodes.length && (isBlankBlock(nodes[restStart]) || !visibleText(nodes[restStart]))) {
+    restStart += 1;
+  }
+  return {
+    lead: htmlOf(nodes.slice(0, splitAt)),
+    rest: htmlOf(nodes.slice(restStart)),
+  };
 }

@@ -94,28 +94,122 @@
     table.family td.st.st-not-pmo { background: #fff4d6; color: #7a4e00; font-weight: 600; box-shadow: inset 4px 0 0 #b45309; }
     table.family td.st.st-reported { background: #f0fdf4; color: #3f6b4e; font-weight: 600; box-shadow: inset 4px 0 0 #86efac; }
     table.family td.st.st-stale { background: #fef2f2; color: #9f1239; font-weight: 600; box-shadow: inset 4px 0 0 #fca5a5; }
-    .status-stack { display: flex; flex-direction: column; }
-    .status-main { white-space: pre-wrap; }
+    .status-stack { display: flex; flex-direction: column; background: inherit; }
+    .status-lead {
+      line-height: 1.45;
+      max-height: calc(1.45em * 4);
+      overflow: hidden;
+      background: inherit;
+    }
+    .status-lead.is-open { max-height: none; overflow: visible; }
+    .status-copy { display: inline; font-weight: 400; white-space: pre-wrap; }
+    .status-copy--blocks { display: block; white-space: normal; }
+    .status-rest { display: none; font-weight: 400; white-space: normal; }
+    .status-copy p,
+    .status-copy div,
+    .status-rest p,
+    .status-rest div,
+    .status-dialog-lead p,
+    .status-dialog-lead div,
+    .status-dialog-rest p,
+    .status-dialog-rest div { margin: 0; }
+    .status-copy ul,
+    .status-copy ol,
+    .status-rest ul,
+    .status-rest ol,
+    .status-dialog-lead ul,
+    .status-dialog-lead ol,
+    .status-dialog-rest ul,
+    .status-dialog-rest ol { margin: 0.35em 0; padding-inline-start: 1.25em; }
+    .status-copy ul,
+    .status-rest ul,
+    .status-dialog-lead ul,
+    .status-dialog-rest ul { list-style: disc; }
+    .status-copy ol,
+    .status-rest ol,
+    .status-dialog-lead ol,
+    .status-dialog-rest ol { list-style: decimal; }
+    .status-copy li,
+    .status-rest li,
+    .status-dialog-lead li,
+    .status-dialog-rest li { display: list-item; }
+    .status-copy strong,
+    .status-copy b,
+    .status-rest strong,
+    .status-rest b,
+    .status-dialog-lead strong,
+    .status-dialog-lead b,
+    .status-dialog-rest strong,
+    .status-dialog-rest b { font-weight: 700; }
+    .status-copy em,
+    .status-copy i,
+    .status-rest em,
+    .status-rest i,
+    .status-dialog-lead em,
+    .status-dialog-lead i,
+    .status-dialog-rest em,
+    .status-dialog-rest i { font-style: italic; }
+    .status-more-wrap,
+    .desc-more-wrap { display: none; }
+    .status-lead.is-linked .status-more-wrap,
+    .desc-lead.is-overflow .desc-more-wrap { display: inline; }
+    .more-tail { white-space: nowrap; }
+    .report-clip { display: none !important; }
+    button.status-more,
+    button.desc-more {
+      border: 0;
+      padding: 0;
+      background: none;
+      color: #1d4ed8;
+      font: inherit;
+      font-style: normal;
+      font-weight: 600;
+      line-height: inherit;
+      vertical-align: baseline;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .desc-lead {
+      line-height: 1.45;
+      max-height: calc(1.45em * 4);
+      overflow: hidden;
+    }
+    .desc-lead.is-open { max-height: none; overflow: visible; }
+    .desc-copy { white-space: pre-wrap; }
     .status-week-note { margin: 8px 0 0; font-size: 12px; font-weight: 400; }
     .work-risk-mark { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+    .view-section > h2 {
+      margin: 28px 0 12px;
+      padding: 0;
+      border-left: 5px solid var(--navy-2);
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--navy-2);
+    }
+    button.section-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      margin: 0;
+      padding: 8px 0 8px 12px;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      text-align: left;
+      cursor: pointer;
+    }
+    button.section-toggle .chevron { font-size: 12px; line-height: 1; }
+    .view-section:not(.is-open) > table { display: none; }
     tbody tr:nth-child(even) { background: var(--wash); }
     tbody tr:not(.sub) td:first-child { font-weight: 600; }
-    .view-labels { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
-    .tag {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-    .tag.sw { background: #ccfbf1; color: #115e59; }
-    .tag.dv { background: #e0e7ff; color: #3730a3; }
-    .tag.ai { background: #e0f2fe; color: #075985; }
-    .tag.na { background: #dcfce7; color: #166534; }
     tr.sub { display: none; }
     tr.sub.is-open { display: table-row; }
-    button.expand, button.expand-all, button.collapse-all {
+    button.expand, button.expand-sections, button.collapse-sections {
       background: transparent;
       color: var(--navy-2);
       border: 0;
@@ -189,8 +283,43 @@
     }
     table.project-people tbody tr td:first-child { font-size: 15px; font-weight: 600; }
     table.project-people .shared-person-type { color: var(--muted); font-size: 12px; font-weight: 500; }
+    .status-dialog {
+      padding: 22px 24px 28px;
+      color: var(--ink);
+      font-size: 15px;
+      font-weight: 400;
+      line-height: 1.55;
+    }
+    .status-dialog-lead,
+    .status-dialog-rest { white-space: pre-wrap; }
+    .status-dialog-rest { margin-top: 14px; }
+    button.status-details {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 16px;
+      padding: 7px 12px 7px 10px;
+      border: 1px solid #222;
+      background: #fff;
+      color: var(--navy);
+      font: inherit;
+      font-weight: 700;
+      line-height: 1.2;
+      cursor: pointer;
+    }
+    button.status-details .play {
+      width: 0;
+      height: 0;
+      border-style: solid;
+      border-width: 5px 0 5px 9px;
+      border-color: transparent transparent transparent #1d4ed8;
+    }
+    button.status-details[aria-expanded="true"] .play {
+      border-width: 9px 5px 0 5px;
+      border-color: #1d4ed8 transparent transparent transparent;
+    }
     .sub-toggle { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
-    button.expand-all, button.collapse-all { border: 1px solid var(--navy-2); padding: 6px 12px; color: var(--navy); font-size: 13px; }
+    button.expand-sections, button.collapse-sections { border: 1px solid var(--navy-2); padding: 6px 12px; color: var(--navy); font-size: 13px; }
     .sub-name { padding-left: 22px; color: var(--muted); font-weight: 400; }
     @media (max-width: 720px) {
       .page { margin: 0; border: 0; }
@@ -201,9 +330,15 @@
     @media print {
       body { background: #fff; }
       .page { margin: 0; border: 0; max-width: none; }
-      button.print, .sub-toggle, button.expand, .shared-backdrop { display: none; }
+      button.print, .sub-toggle, button.expand, .shared-backdrop, .status-more-wrap, .desc-more-wrap { display: none !important; }
+      .report-clip { display: revert !important; }
       tr.sub { display: table-row; }
-      .page > header, th, .kpi, td.st, .tag { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .status-lead, .status-lead.is-overflow, .desc-lead, .desc-lead.is-overflow { max-height: none; overflow: visible; }
+      .status-rest { display: block; margin-top: 0.8em; }
+      .view-section:not(.is-open) > table { display: table; }
+      button.section-toggle .chevron { display: none; }
+      button.section-toggle { cursor: default; }
+      .page > header, .view-section > h2, th, .kpi, td.st { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
     }
 </style>
 </head>
@@ -213,15 +348,94 @@
       <button class="print" type="button" onclick="window.print()">Print</button>
       <p>PM Tool · Management briefing</p>
       <h1>Project report — Software</h1>
-      <p class="sub">Generated by the PM Tool AI reporting engine. 11 Dec 2026, 12:38. Week 50.</p>
+      <p class="sub">Generated by the PM Tool AI reporting engine. 11 Dec 2026, 20:50. Week 50.</p>
     </header>
     <div class="body">
       <div class="kpis">
-        <div class="kpi"><b>7</b><span>Projects currently tracked</span></div>
+        <div class="kpi"><b>9</b><span>Projects currently tracked</span></div>
         <div class="kpi teal"><b>37</b><span>Engineering resources (de-duplicated)</span></div>
       </div>
-      
-      <table class="family">
+      <div class="sub-toggle"><button type="button" class="expand-sections">Expand all sections</button><button type="button" class="collapse-sections">Collapse all sections</button></div>
+      <section class="view-section is-open">
+        <h2><button type="button" class="section-toggle" aria-expanded="true"><span class="chevron" aria-hidden="true">▼</span> Altera</button></h2>
+        <table class="family">
+        <thead>
+          <tr>
+            <th>Project</th>
+            <th>Description</th>
+            <th>Engineering resources</th>
+            <th>State</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-project="44">
+        <td>Fusa Development</td>
+        <td><div class="desc-lead"><span class="desc-copy">SDM Functional Safety (FuSa) development executed jointly by Logic Silicon and the Bangalore team. <br><br>Bangalore retains greater familiarity and ownership of the existing codebase; Logic Silicon develops and reviews work internally, then submits it to Bangalore for final review and approval.</span><span class="desc-more-wrap"><button type="button" class="desc-more" data-desc-key="description-project-44" title="See complete description" aria-label="See complete description">...</button></span></div></td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-44" data-label="Fusa Development">6</button></td>
+        <td class="state">Completed</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="false"><div class="status-copy">FUSA development has been closed, and all final deliverables have been achieved. The team will remain available to provide SDM 27.1 support if required.</div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-44" title="View complete status" aria-label="View complete status">...</button></span></div></div></td>
+      </tr><tr data-project="45">
+        <td>Fusa Validation</td>
+        <td>Not available.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-45" data-label="Fusa Validation">4</button></td>
+        <td class="state">Completed</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="false"><div class="status-copy">FUSA validation has been closed, and all final deliverables have been achieved. The team will remain available to provide SDM 27.1 support if required.</div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-45" title="View complete status" aria-label="View complete status">...</button></span></div></div></td>
+      </tr><tr data-project="46">
+        <td>HPS FreeRTOS</td>
+        <td>Not available.</td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-46" data-label="HPS FreeRTOS">5</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="true"><div class="status-copy status-copy--blocks"><p><b>Summary</b></p><p>The 26.3.1 release has been completed, and the team is currently working on the 27.1 release.</p></div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-46" title="View complete status" aria-label="View complete status">...</button></span></div><div class="status-rest"><p><b>Engineering Status</b></p><p><b>Amna Ehtsham:</b></p><p>In Progress: Working on CI enablement. Some tests have been completed and enabled, while a few issues are still being addressed.</p><br><p><b>Gul-e-Zahra:</b></p><p>Completed:</p><ul><li>SDMMC and USB 3.1 feature support for KM.</li></ul><p>In Progress:</p><p>-FCS Support (LSESW-164)</p><p>-SDMMC SD SDR50 &amp; SDR104 Support (LSESW-257)</p><br><p><b>Sadeem:</b></p><p>Completed:</p><ul><li>I3C Target and IBI mode enablement in KM.</li></ul><p>In Progress:</p><ul><li>Working on documentation and testing for the 26.3.1 release.</li></ul><br><p><b>Sameer Jamal:</b></p><p>Altera onboarding process is ongoing.</p></div></div></td>
+      </tr><tr data-project="47">
+        <td>HPS Linux</td>
+        <td><div class="desc-lead"><span class="desc-copy">The project is focused on board bring-up and maintenance of the software stack around U-Boot and Linux.      <br><br>The team supports the boot flow, peripheral drivers, and issues that appear when IP or hardware changes are introduced. The scope mainly covers the HPS side</span><span class="desc-more-wrap"><button type="button" class="desc-more" data-desc-key="description-project-47" title="See complete description" aria-label="See complete description">...</button></span></div></td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-47" data-label="HPS Linux">3</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="true"><div class="status-copy status-copy--blocks"><p><strong>Summary:</strong><br>
+The 26.3.1 release is completed and under review, The team is currently in progress with the 27.1 release.<br></p></div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-47" title="View complete status" aria-label="View complete status">...</button></span></div><div class="status-rest"><p><strong>Engineering Status:</strong><br><strong>Bilal Zahoor:</strong><br>
+Tasks assigned by Performance Team (Tien Sung Ang, Ankita Roy and Sudeep Divakaran)<br><strong>In Progress: </strong><br>
+-Gathering Registers dump data for different subsystems like CCU ,XGMAC etc for KM and SM for iperf performance<br>
+-Gathering DTS Comparison fields for KM and SM for iperf performance<br>
+-Checking differences and then run emulation with best settings and iperf for performance.</p><p> </p><p><strong>Hamza:</strong><br><strong>Completed:</strong><br>
+-I2C reset mapping issue: Fixed the mapping according to latest RTL. Raised the PR in Uboot and Linux. Both got approved and merged. <br>
+Tickets assign regarding this task. <br>[ELP-832] [KM][U-Boot][Emulator] Agilex27 DT I2C reset IDs swapped: i2c@904e000/904f000 never leave…<br>[ELP-825] I2C reset fields in Uboot are not right for km. - Jira  <br>[ELP-826] I2C reset fields in dts nodes of linux are not right for KM - Jira<br>
+-Merged in main retested the SD boot and reported it to simics team. (Assigned by Ang)</p><p>-Found bugs in simics model related to reset. Bug is being reported to simics team in the group. Waiting for their response.  (Assigned by Ang)</p><p>-Found the root cause and raised the PR for the issues regarding the 27.1 release branch. (Assigned Ching Fong)</p><p> </p><p><strong>In Progress:</strong><br>
+-Continuously Testing new Simics release (Assigned by Ang).<br>
+-Helping Ching fong resolve the issues of CI and CD pipelines. <br>
+-Providing required esw binaries to Simics team. (Requested by Velmurugan)</p></div></div></td>
+      </tr><tr data-project="27">
+        <td>HPS Zephyr</td>
+        <td><div class="desc-lead"><span class="desc-copy">Maintain and enhance the Zephyr RTOS software stack for Agilex platforms, including HPS drivers, kernel support, peripheral drivers, sample applications, and HPS-to-FPGA fabric integration. The current focus is on rebasing the existing stack to the latest Zephyr release, validating functionality, and supporting ongoing feature additions, driver development, and release commitments.</span><span class="desc-more-wrap"><button type="button" class="desc-more" data-desc-key="description-project-27" title="See complete description" aria-label="See complete description">...</button></span></div></td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-27" data-label="HPS Zephyr">6</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="false"><div class="status-copy status-copy--blocks"><p><strong>Summary</strong></p><p>Zephyr OS 26.3.1 development is complete, with final validation, regression and repository release preparation underway ahead of the cloud cutover. The <strong>27.1 scope is finalized</strong>, development is underway.</p><p><strong><br>Engineering Status</strong></p><p><strong>Waleed:</strong></p><ul><li><strong>In Progress:</strong> Refining the Phase 2 FPGA configuration methodology based on Kalan's technical feedback, addressing implementation concerns and updating the proposal.</li></ul><p><strong>Hareem:</strong></p><ul><li><strong>In Progress:</strong> KM cold/warm reset validation; one issue fixed and tested, remaining issues pending with the KM team.</li><li><strong>In Progress:</strong> Final regression testing and validation supporting the 26.3.1 release.</li></ul><p><strong>Maryam:</strong></p><ul><li><strong>In Review:</strong> 27.1 bitstream hooks PR updated with requested changes; awaiting further review.</li><li><strong>In Progress:</strong> Final testing and validation for push of 26.3.1 release.</li></ul><p><strong>Murtaza:</strong></p><ul><li><strong>Completed:</strong> Legacy SPI controller testing and extensive KM UART driver validation, including baud-rate configurations, parity, stop bits and loopback.</li><li><strong>In Progress: </strong>Agilex 3 support activities on multiple peripherals/devices</li><li><strong>Pending:</strong> Watchdog-related fixes from the responsible team (ATF/Simics).</li></ul><p><strong>Ashraf:</strong></p><ul><li><strong>In Progress:</strong> Rebasing and integrating the 26.3.1 codebase onto Zephyr 4.5; merging individual development branches, resolving conflicts and coordinating final validation.</li></ul></div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-27" title="View complete status" aria-label="View complete status">...</button></span></div></div></td>
+      </tr><tr data-project="130">
+        <td>Platform Firmware Resilience (PFR)</td>
+        <td><div class="desc-lead"><span class="desc-copy">The project focuses on validating firmware integrity and security mechanisms that prevent unauthorized firmware images, flash modifications, and runtime tampering on Intel development platforms. OKS DC-SCM is the board where validation needs to be done.</span><span class="desc-more-wrap"><button type="button" class="desc-more" data-desc-key="description-project-130" title="See complete description" aria-label="See complete description">...</button></span></div></td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-130" data-label="Platform Firmware Resilience (PFR)">4</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="false"><div class="status-copy status-copy--blocks"><p>Platform Firmware Resilience (PFR) <strong>knowledge-transfer and validation preparation in progress</strong>, with formal execution planned for January 2027. The project focuses on validating firmware integrity and security mechanisms that prevent unauthorized firmware images, flash modifications, and runtime tampering on Intel development platforms. The team is received documentation and technical handover from Intel engineers, with validation expected to continue into <strong>March–April 2027</strong>, subject to scope and test execution.</p>Engineering Status<ul><li><strong>In Progress:</strong> Initial technical onboarding, documentation review, and handover from Intel engineers ahead of their December transition.</li><li><strong>Planned:</strong> Validation of multiple firmware resilience test cases covering image integrity, unauthorized firmware loading, flash corruption, and runtime modification protection. Formal project execution starting <strong>January 2027</strong>.
+<ul><li>OKS DC-SCM Intel Dev kit</li></ul></li><li><strong>Pending:</strong> Intel development kit board/version details, test specifications, and validation scope confirmation.</li></ul></div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-130" title="View complete status" aria-label="View complete status">...</button></span></div></div></td>
+      </tr><tr data-project="131">
+        <td>PLL Firmware Development</td>
+        <td><div class="desc-lead"><span class="desc-copy">The firmware will support programmable PLL clock configuration, including runtime frequency adjustments.</span><span class="desc-more-wrap"><button type="button" class="desc-more" data-desc-key="description-project-131" title="See complete description" aria-label="See complete description">...</button></span></div></td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-131" data-label="PLL Firmware Development">2</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="true"><div class="status-copy status-copy--blocks"><p>PLL firmware development <strong>initial onboarding and requirements-understanding in progress</strong>, assigned to IP-based firmware development. The firmware will support programmable PLL clock configuration, including runtime frequency adjustments. Development has not formally started, and the team is reviewing initial documentation while awaiting detailed technical requirements. Work may extend into Q1 2027.</p></div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-131" title="View complete status" aria-label="View complete status">...</button></span></div><div class="status-rest">Engineering Status<ul><li><strong>In Progress:</strong> Reviewing technical documentation and understanding PLL firmware architecture and requirements.</li><li><strong>Planned:</strong> Firmware development supporting runtime PLL frequency configuration and control.</li><li><strong>Planned:</strong> Technical kickoff, IP/platform details, development scope, and task assignments from Shahid.</li></ul></div></div></td>
+      </tr><tr data-project="26">
+        <td>Windows Driver PCIe</td>
+        <td><div class="desc-lead"><span class="desc-copy">Windows driver development for Altera FPGA PCIe DMA. <br><br>The FPGA PCIe DMA IP transfers large amounts of data between FPGA-side memory/logic and a Windows PC. The driver makes that hardware usable from Windows, covering device detection, configuration, BAR/register mapping, DMA buffer allocation, transfers, interrupts, and status. A user-space test application validates PC-to-FPGA and FPGA-to-PC DMA paths.</span><span class="desc-more-wrap"><button type="button" class="desc-more" data-desc-key="description-project-26" title="See complete description" aria-label="See complete description">...</button></span></div></td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-26" data-label="Windows Driver PCIe">4</button></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="true"><div class="status-copy status-copy--blocks"><p><strong>Summary:</strong></p><p>The team has completed the eDMA driver work and is awaiting feedback from Altera's field team. Testing and debugging of the MCDMA driver are ongoing, with its release scheduled for the end of December.</p></div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-26" title="View complete status" aria-label="View complete status">...</button></span></div><div class="status-rest"><p><strong>Engineering Status:</strong></p><p><strong>Completed:</strong></p><p>MCDMA driver development has been completed.</p><p>The eDMA driver was released on Friday to Altera's field team for feedback. Feedback is pending.</p><p> </p><p><strong>In Progress:</strong></p><p>MCDMA driver testing and debugging are ongoing.</p><p> </p><p><strong>Planned:</strong></p><p>MCDMA driver release is scheduled for the end of December.</p></div></div></td>
+      </tr>
+        </tbody>
+      </table>
+      </section>
+      <section class="view-section is-open">
+        <h2><button type="button" class="section-toggle" aria-expanded="true"><span class="chevron" aria-hidden="true">▼</span> ARM</button></h2>
+        <table class="family">
         <thead>
           <tr>
             <th>Project</th>
@@ -233,50 +447,15 @@
         </thead>
         <tbody>
           <tr data-project="113">
-        <td>ARM Software Projects<span class="view-labels"><span class="tag na">ARM</span></span></td>
-        <td>Reporting Done on JIRA</td>
+        <td>ARM Software Projects</td>
+        <td><div class="desc-lead"><span class="desc-copy">Reporting Done on JIRA</span><span class="desc-more-wrap"><button type="button" class="desc-more" data-desc-key="description-project-113" title="See complete description" aria-label="See complete description">...</button></span></div></td>
         <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-113" data-label="ARM Software Projects">20</button></td>
         <td class="state">In Progress</td>
         <td class="st"></td>
-      </tr><tr data-project="44">
-        <td>Fusa Development<span class="view-labels"><span class="tag sw">Altera</span></span></td>
-        <td>SDM Functional Safety (FuSa) development executed jointly by Logic Silicon and the Bangalore team. <br><br>Bangalore retains greater familiarity and ownership of the existing codebase; Logic Silicon develops and reviews work internally, then submits it to Bangalore for final review and approval.</td>
-        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-44" data-label="Fusa Development">6</button></td>
-        <td class="state">In Progress</td>
-        <td class="st st-stale"><div class="status-stack"><div class="status-main">Summary<br>FuSa RC4 requirements have been completed, while RC5 closure is pending confirmation, with completion targeted for 4 or 7 December. Core development activities have substantially concluded. Validation has identified bugs in RC3 and RC4, with fixes assigned for the upcoming 27.1 release. The development team is resolving these bugs.<br><br>Engineering Status<br>Completed – RC4: FuSa compliance requirements fulfilled, including 100% code coverage and integration into release and audit branches.<br>In Progress – RC5: Release candidate closure expected on 4 or 7 December; final completion not yet confirmed.<br>In Progress: New tickets from RC3 and RC4 validation assigned to the development team. Fixes are targeted for release 27.1, with team is working to resolve these bugs.<br>Resource Planning: Reassignment of Anisa and Waseem to another project is being considered, with remaining work expected to be handled by the available team.<br>Planned – 27.1 Scope: Additional development requirements have not yet been finalized. Discussions with Bangalore team leadership have confirmed that further work remains in the pipeline but is not formally assigned.</div><p class="status-week-note">No update for this week</p></div></td>
-      </tr><tr data-project="45">
-        <td>Fusa Validation<span class="view-labels"><span class="tag sw">Altera</span></span></td>
-        <td>Not available.</td>
-        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-45" data-label="Fusa Validation">4</button></td>
-        <td class="state">In Progress</td>
-        <td class="st st-stale"><div class="status-stack"><div class="status-main">Summary<br>FuSa RC4 requirements have been completed, while RC5 closure is pending confirmation, with completion targeted for 4 or 7 December. Core development activities have substantially concluded. Validation has identified bugs in RC3 and RC4, with fixes assigned for the upcoming 27.1 release. The development team is resolving these bugs.<br><br>Engineering Status<br>Completed – RC4: FuSa compliance requirements fulfilled, including 100% code coverage and integration into release and audit branches.<br>In Progress – RC5: Release candidate closure expected on 4 or 7 December; final completion not yet confirmed.<br>In Progress: New tickets from RC3 and RC4 validation assigned to the development team. Fixes are targeted for release 27.1, with team is working to resolve these bugs.<br>Resource Planning: Reassignment of Anisa and Waseem to another project is being considered, with remaining work expected to be handled by the available team.<br>Planned – 27.1 Scope: Additional development requirements have not yet been finalized. Discussions with Bangalore team leadership have confirmed that further work remains in the pipeline but is not formally assigned.</div><p class="status-week-note">No update for this week</p></div></td>
-      </tr><tr data-project="46">
-        <td>HPS FreeRTOS<span class="view-labels"><span class="tag sw">Altera</span></span></td>
-        <td>Not available.</td>
-        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-46" data-label="HPS FreeRTOS">5</button></td>
-        <td class="state">In Progress</td>
-        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary<br>The 26.3.1 release has been completed, and the team is currently working on the 27.1 release.<br><br>Engineering Status<br>Amna Ehtsham:<br>In Progress: Working on CI enablement. Some tests have been completed and enabled, while a few issues are still being addressed.<br><br>Gul-e-Zahra:<br>Completed:<br>SDMMC and USB 3.1 feature support for KM.<br>In Progress:<br>-FCS Support (LSESW-164)<br>-SDMMC SD SDR50 &amp; SDR104 Support (LSESW-257)<br><br>Sadeem:<br>Completed:<br>I3C Target and IBI mode enablement in KM.<br>In Progress:<br>Working on documentation and testing for the 26.3.1 release.<br><br>Sameer Jamal:<br>Altera onboarding process is ongoing.</div></div></td>
-      </tr><tr data-project="47">
-        <td>HPS Linux<span class="view-labels"><span class="tag sw">Altera</span></span></td>
-        <td>The project is focused on board bring-up and maintenance of the software stack around U-Boot and Linux.      <br><br>The team supports the boot flow, peripheral drivers, and issues that appear when IP or hardware changes are introduced. The scope mainly covers the HPS side</td>
-        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-47" data-label="HPS Linux">3</button></td>
-        <td class="state">In Progress</td>
-        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary:<br><br>The 26.3.1 release is completed and under review, The team is currently in progress with the 27.1 release.<br><br>Engineering Status:<br>Bilal Zahoor:<br><br>Tasks assigned by Performance Team (Tien Sung Ang, Ankita Roy and Sudeep Divakaran)<br>In Progress:<br><br>-Gathering Registers dump data for different subsystems like CCU ,XGMAC etc for KM and SM for iperf performance<br><br>-Gathering DTS Comparison fields for KM and SM for iperf performance<br><br>-Checking differences and then run emulation with best settings and iperf for performance.<br><br>Hamza:<br>Completed:<br><br>-I2C reset mapping issue: Fixed the mapping according to latest RTL. Raised the PR in Uboot and Linux. Both got approved and merged.<br><br>Tickets assign regarding this task.<br>[ELP-832] [KM][U-Boot][Emulator] Agilex27 DT I2C reset IDs swapped: i2c@904e000/904f000 never leave…<br>[ELP-825] I2C reset fields in Uboot are not right for km. - Jira<br>[ELP-826] I2C reset fields in dts nodes of linux are not right for KM - Jira<br><br>-Merged in main retested the SD boot and reported it to simics team. (Assigned by Ang)<br>-Found bugs in simics model related to reset. Bug is being reported to simics team in the group. Waiting for their response.  (Assigned by Ang)<br>-Found the root cause and raised the PR for the issues regarding the 27.1 release branch. (Assigned Ching Fong)<br><br>In Progress:<br><br>-Continuously Testing new Simics release (Assigned by Ang).<br><br>-Helping Ching fong resolve the issues of CI and CD pipelines.<br><br>-Providing required esw binaries to Simics team. (Requested by Velmurugan)</div></div></td>
-      </tr><tr data-project="27">
-        <td>HPS Zephyr<span class="view-labels"><span class="tag sw">Altera</span></span></td>
-        <td>Maintain and enhance the Zephyr RTOS software stack for Agilex platforms, including HPS drivers, kernel support, peripheral drivers, sample applications, and HPS-to-FPGA fabric integration. The current focus is on rebasing the existing stack to the latest Zephyr release, validating functionality, and supporting ongoing feature additions, driver development, and release commitments.</td>
-        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-27" data-label="HPS Zephyr">6</button></td>
-        <td class="state">In Progress</td>
-        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary<br>Zephyr OS 26.3.1 development is complete, with final validation, regression and repository release preparation underway ahead of the cloud cutover. The 27.1 scope is finalized, development is underway.<br><br>Engineering Status<br>Waleed:<br>In Progress: Refining the Phase 2 FPGA configuration methodology based on Kalan's technical feedback, addressing implementation concerns and updating the proposal.<br>Hareem:<br>In Progress: KM cold/warm reset validation; one issue fixed and tested, remaining issues pending with the KM team.<br>In Progress: Final regression testing and validation supporting the 26.3.1 release.<br>Maryam:<br>In Review: 27.1 bitstream hooks PR updated with requested changes; awaiting further review.<br>In Progress: Final testing and validation for push of 26.3.1 release.<br>Murtaza:<br>Completed: Legacy SPI controller testing and extensive KM UART driver validation, including baud-rate configurations, parity, stop bits and loopback.<br>In Progress: Agilex 3 support activities on multiple peripherals/devices<br>Pending: Watchdog-related fixes from the responsible team (ATF/Simics).<br>Ashraf:<br>In Progress: Rebasing and integrating the 26.3.1 codebase onto Zephyr 4.5; merging individual development branches, resolving conflicts and coordinating final validation.</div></div></td>
-      </tr><tr data-project="26">
-        <td>Windows Driver PCIe<span class="view-labels"><span class="tag sw">Altera</span></span></td>
-        <td>Windows driver development for Altera FPGA PCIe DMA. <br><br>The FPGA PCIe DMA IP transfers large amounts of data between FPGA-side memory/logic and a Windows PC. The driver makes that hardware usable from Windows, covering device detection, configuration, BAR/register mapping, DMA buffer allocation, transfers, interrupts, and status. A user-space test application validates PC-to-FPGA and FPGA-to-PC DMA paths.</td>
-        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-26" data-label="Windows Driver PCIe">4</button></td>
-        <td class="state">In Progress</td>
-        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary:<br>The team has completed the eDMA driver work and is awaiting feedback from Altera's field team. Testing and debugging of the MCDMA driver are ongoing, with its release scheduled for the end of December.<br><br>Engineering Status:<br>Completed:<br>MCDMA driver development has been completed.<br>The eDMA driver was released on Friday to Altera's field team for feedback. Feedback is pending.<br><br>In Progress:<br>MCDMA driver testing and debugging are ongoing.<br><br>Planned:<br>MCDMA driver release is scheduled for the end of December.</div></div></td>
       </tr>
         </tbody>
       </table>
+      </section>
       <p class="disclaimer">Disclaimer. This report was produced by AI-assisted software and may contain errors. Please report any discrepancy you find.</p>
     </div>
   </div>
@@ -289,8 +468,226 @@
       <div id="shared-body"></div>
     </div>
   </div>
-  <script id="shared-data" type="application/json">{"resources":{"project-113":[{"id":49,"name":"Aasim Zia","utilization_percent":100,"department":"Software"},{"id":35,"name":"Arbab Haider","utilization_percent":100,"department":"Software"},{"id":2,"name":"Asim Usman","utilization_percent":100,"department":"Software"},{"id":48,"name":"Farhan Tariq","utilization_percent":100,"department":"Software"},{"id":3,"name":"Haseeb Tariq","utilization_percent":100,"department":"Software"},{"id":22,"name":"Jawaid Rasheed","utilization_percent":100,"department":"Software"},{"id":23,"name":"Junaid Saleem","utilization_percent":100,"department":"Software"},{"id":44,"name":"Karam Naveed","utilization_percent":100,"department":"Software"},{"id":51,"name":"Khadem Ullah","utilization_percent":100,"department":"Software"},{"id":45,"name":"Majeed Jan","utilization_percent":100,"department":"Software"},{"id":26,"name":"Muhammad Faisal Din","utilization_percent":100,"department":"Software"},{"id":25,"name":"Muhammad Moiz Khan","utilization_percent":100,"department":"Software"},{"id":76,"name":"Muhammad Umer","utilization_percent":100,"department":"Software"},{"id":28,"name":"Muhammad Waleed Badar","utilization_percent":100,"department":"Software"},{"id":46,"name":"Osama","utilization_percent":100,"department":"Software"},{"id":27,"name":"Sheryar Shahzad","utilization_percent":100,"department":"Software"},{"id":24,"name":"Sundas Hamid","utilization_percent":100,"department":"Software"},{"id":54,"name":"Taha Sami","utilization_percent":100,"department":"Software"},{"id":199,"name":"Vandana","utilization_percent":100,"department":"Software"},{"id":219,"name":"Zafir Hafeez","utilization_percent":100,"department":"Software"}],"project-44":[{"id":197,"name":"Aneesa Tayyab","utilization_percent":100,"department":"Software"},{"id":45,"name":"Majeed Jan","utilization_percent":100,"department":"Software"},{"id":193,"name":"Muhammad Huzaifa","utilization_percent":100,"department":"Software"},{"id":27,"name":"Sheryar Shahzad","utilization_percent":100,"department":"Software"},{"id":54,"name":"Taha Sami","utilization_percent":100,"department":"Software"},{"id":33,"name":"Wasim Ghafar","utilization_percent":100,"department":"Software"}],"project-45":[{"id":23,"name":"Junaid Saleem","utilization_percent":100,"department":"Software"},{"id":173,"name":"Muhammad Taha","utilization_percent":100,"department":"Physical Design"},{"id":202,"name":"Mustafa Ali","utilization_percent":100,"department":"Software"},{"id":183,"name":"Syed Muhammad Murtaza","utilization_percent":100,"department":"Software"}],"project-46":[{"id":32,"name":"Ahad Qasim","utilization_percent":100,"department":"Software"},{"id":34,"name":"Amna","utilization_percent":100,"department":"Software"},{"id":39,"name":"Gul-e-Zahra Haider","utilization_percent":100,"department":"Software"},{"id":198,"name":"Sadeem Sajid","utilization_percent":100,"department":"Software"},{"id":24,"name":"Sundas Hamid","utilization_percent":100,"department":"Software"}],"project-47":[{"id":10,"name":"Bilal Zahoor Ahmed","utilization_percent":100,"department":"Software"},{"id":189,"name":"Hamza Rauf","utilization_percent":100,"department":"Software"},{"id":3,"name":"Haseeb Tariq","utilization_percent":100,"department":"Software"}],"project-27":[{"id":190,"name":"Hareem Sadiq","utilization_percent":100,"department":"Software"},{"id":178,"name":"Maryam","utilization_percent":100,"department":"Software"},{"id":223,"name":"Muhammad Ashraf","utilization_percent":100,"department":"Software"},{"id":26,"name":"Muhammad Faisal Din","utilization_percent":100,"department":"Software"},{"id":28,"name":"Muhammad Waleed Badar","utilization_percent":100,"department":"Software"},{"id":183,"name":"Syed Muhammad Murtaza","utilization_percent":100,"department":"Software"}],"project-26":[{"id":22,"name":"Jawaid Rasheed","utilization_percent":100,"department":"Software"},{"id":52,"name":"Minhaj Ahmed","utilization_percent":100,"department":"Software"},{"id":180,"name":"Muhammad Hassan Akram","utilization_percent":100,"department":"Software"},{"id":46,"name":"Osama","utilization_percent":100,"department":"Software"}]}}</script>
+  <script id="shared-data" type="application/json">{"resources":{"project-44":[{"id":197,"name":"Aneesa Tayyab","utilization_percent":100,"department":"Software","job_title":"Junior Software Engineer"},{"id":45,"name":"Majeed Jan","utilization_percent":100,"department":"Software","job_title":"Software Engineer"},{"id":193,"name":"Muhammad Huzaifa","utilization_percent":100,"department":"Software","job_title":"Junior Software Engineer"},{"id":27,"name":"Sheryar Shahzad","utilization_percent":100,"department":"Software","job_title":"Staff Software Engineer"},{"id":54,"name":"Taha Sami","utilization_percent":100,"department":"Software","job_title":"Senior Software Engineer"},{"id":33,"name":"Wasim Ghafar","utilization_percent":100,"department":"Software","job_title":"Software Engineer"}],"project-45":[{"id":23,"name":"Junaid Saleem","utilization_percent":100,"department":"Software","job_title":"Staff Software Engineer"},{"id":173,"name":"Muhammad Taha","utilization_percent":100,"department":"Physical Design","job_title":"Junior Hardware Engineer"},{"id":202,"name":"Mustafa Ali","utilization_percent":100,"department":"Software","job_title":"Junior Software Engineer"},{"id":183,"name":"Syed Muhammad Murtaza","utilization_percent":100,"department":"Software","job_title":"Junior Software Engineer"}],"project-46":[{"id":32,"name":"Ahad Qasim","utilization_percent":100,"department":"Software","job_title":"Software Engineer"},{"id":34,"name":"Amna","utilization_percent":100,"department":"Software","job_title":"Software Engineer"},{"id":39,"name":"Gul-e-Zahra Haider","utilization_percent":100,"department":"Software","job_title":"Software Engineer"},{"id":198,"name":"Sadeem Sajid","utilization_percent":100,"department":"Software","job_title":"Junior Software Engineer"},{"id":24,"name":"Sundas Hamid","utilization_percent":100,"department":"Software","job_title":"Staff Software Engineer"}],"project-47":[{"id":10,"name":"Bilal Zahoor Ahmed","utilization_percent":100,"department":"Software","job_title":"Technical Lead"},{"id":189,"name":"Hamza Rauf","utilization_percent":100,"department":"Software","job_title":"Junior Software Engineer"},{"id":3,"name":"Haseeb Tariq","utilization_percent":100,"department":"Software","job_title":"Technical Lead"}],"project-27":[{"id":190,"name":"Hareem Sadiq","utilization_percent":100,"department":"Software","job_title":"Junior Software Engineer"},{"id":178,"name":"Maryam","utilization_percent":100,"department":"Software","job_title":"Junior Software Engineer"},{"id":223,"name":"Muhammad Ashraf","utilization_percent":100,"department":"Software","job_title":"Principal Software Engineer"},{"id":26,"name":"Muhammad Faisal Din","utilization_percent":100,"department":"Software","job_title":"Staff Software Engineer"},{"id":28,"name":"Muhammad Waleed Badar","utilization_percent":100,"department":"Software","job_title":"Software Engineer"},{"id":183,"name":"Syed Muhammad Murtaza","utilization_percent":100,"department":"Software","job_title":"Junior Software Engineer"}],"project-130":[{"id":23,"name":"Junaid Saleem","utilization_percent":100,"department":"Software","job_title":"Staff Software Engineer"},{"id":202,"name":"Mustafa Ali","utilization_percent":100,"department":"Software","job_title":"Junior Software Engineer"},{"id":27,"name":"Sheryar Shahzad","utilization_percent":100,"department":"Software","job_title":"Staff Software Engineer"},{"id":54,"name":"Taha Sami","utilization_percent":100,"department":"Software","job_title":"Senior Software Engineer"}],"project-131":[{"id":197,"name":"Aneesa Tayyab","utilization_percent":100,"department":"Software","job_title":"Junior Software Engineer"},{"id":33,"name":"Wasim Ghafar","utilization_percent":100,"department":"Software","job_title":"Software Engineer"}],"project-26":[{"id":22,"name":"Jawaid Rasheed","utilization_percent":100,"department":"Software","job_title":"Staff Software Engineer"},{"id":52,"name":"Minhaj Ahmed","utilization_percent":100,"department":"Software","job_title":"Senior Software Engineer"},{"id":180,"name":"Muhammad Hassan Akram","utilization_percent":100,"department":"Software","job_title":"Junior Software Engineer"},{"id":46,"name":"Osama","utilization_percent":100,"department":"Software","job_title":"Software Engineer"}],"project-113":[{"id":49,"name":"Aasim Zia","utilization_percent":100,"department":"Software","job_title":"Senior Software Engineer"},{"id":35,"name":"Arbab Haider","utilization_percent":100,"department":"Software","job_title":"Software Engineer"},{"id":2,"name":"Asim Usman","utilization_percent":100,"department":"Software","job_title":"Director Software"},{"id":48,"name":"Farhan Tariq","utilization_percent":100,"department":"Software","job_title":"Senior Software Engineer"},{"id":3,"name":"Haseeb Tariq","utilization_percent":100,"department":"Software","job_title":"Technical Lead"},{"id":22,"name":"Jawaid Rasheed","utilization_percent":100,"department":"Software","job_title":"Staff Software Engineer"},{"id":23,"name":"Junaid Saleem","utilization_percent":100,"department":"Software","job_title":"Staff Software Engineer"},{"id":44,"name":"Karam Naveed","utilization_percent":100,"department":"Software","job_title":"Software Engineer"},{"id":51,"name":"Khadem Ullah","utilization_percent":100,"department":"Software","job_title":"Senior Software Engineer"},{"id":45,"name":"Majeed Jan","utilization_percent":100,"department":"Software","job_title":"Software Engineer"},{"id":26,"name":"Muhammad Faisal Din","utilization_percent":100,"department":"Software","job_title":"Staff Software Engineer"},{"id":25,"name":"Muhammad Moiz Khan","utilization_percent":100,"department":"Software","job_title":"Staff Software Engineer"},{"id":76,"name":"Muhammad Umer","utilization_percent":100,"department":"Software","job_title":"Junior Hardware Engineer"},{"id":28,"name":"Muhammad Waleed Badar","utilization_percent":100,"department":"Software","job_title":"Software Engineer"},{"id":46,"name":"Osama","utilization_percent":100,"department":"Software","job_title":"Software Engineer"},{"id":27,"name":"Sheryar Shahzad","utilization_percent":100,"department":"Software","job_title":"Staff Software Engineer"},{"id":24,"name":"Sundas Hamid","utilization_percent":100,"department":"Software","job_title":"Staff Software Engineer"},{"id":54,"name":"Taha Sami","utilization_percent":100,"department":"Software","job_title":"Senior Software Engineer"},{"id":199,"name":"Vandana","utilization_percent":100,"department":"Software","job_title":"Junior Software Engineer"},{"id":219,"name":"Zafir Hafeez","utilization_percent":100,"department":"Software","job_title":"Engineering Manager"}]},"statuses":{"status-44":{"name":"Fusa Development","lead":"FUSA development has been closed, and all final deliverables have been achieved. The team will remain available to provide SDM 27.1 support if required.","rest":""},"status-45":{"name":"Fusa Validation","lead":"FUSA validation has been closed, and all final deliverables have been achieved. The team will remain available to provide SDM 27.1 support if required.","rest":""},"status-46":{"name":"HPS FreeRTOS","lead":"\u003cp>\u003cb>Summary\u003c/b>\u003c/p>\u003cp>The 26.3.1 release has been completed, and the team is currently working on the 27.1 release.\u003c/p>","rest":"\u003cp>\u003cb>Engineering Status\u003c/b>\u003c/p>\u003cp>\u003cb>Amna Ehtsham:\u003c/b>\u003c/p>\u003cp>In Progress: Working on CI enablement. Some tests have been completed and enabled, while a few issues are still being addressed.\u003c/p>\u003cbr>\u003cp>\u003cb>Gul-e-Zahra:\u003c/b>\u003c/p>\u003cp>Completed:\u003c/p>\u003cul>\u003cli>SDMMC and USB 3.1 feature support for KM.\u003c/li>\u003c/ul>\u003cp>In Progress:\u003c/p>\u003cp>-FCS Support (LSESW-164)\u003c/p>\u003cp>-SDMMC SD SDR50 &amp; SDR104 Support (LSESW-257)\u003c/p>\u003cbr>\u003cp>\u003cb>Sadeem:\u003c/b>\u003c/p>\u003cp>Completed:\u003c/p>\u003cul>\u003cli>I3C Target and IBI mode enablement in KM.\u003c/li>\u003c/ul>\u003cp>In Progress:\u003c/p>\u003cul>\u003cli>Working on documentation and testing for the 26.3.1 release.\u003c/li>\u003c/ul>\u003cbr>\u003cp>\u003cb>Sameer Jamal:\u003c/b>\u003c/p>\u003cp>Altera onboarding process is ongoing.\u003c/p>"},"status-47":{"name":"HPS Linux","lead":"\u003cp>\u003cstrong>Summary:\u003c/strong>\u003cbr>\nThe 26.3.1 release is completed and under review, The team is currently in progress with the 27.1 release.\u003cbr>\u003c/p>","rest":"\u003cp>\u003cstrong>Engineering Status:\u003c/strong>\u003cbr>\u003cstrong>Bilal Zahoor:\u003c/strong>\u003cbr>\nTasks assigned by Performance Team (Tien Sung Ang, Ankita Roy and Sudeep Divakaran)\u003cbr>\u003cstrong>In Progress: \u003c/strong>\u003cbr>\n-Gathering Registers dump data for different subsystems like CCU ,XGMAC etc for KM and SM for iperf performance\u003cbr>\n-Gathering DTS Comparison fields for KM and SM for iperf performance\u003cbr>\n-Checking differences and then run emulation with best settings and iperf for performance.\u003c/p>\u003cp> \u003c/p>\u003cp>\u003cstrong>Hamza:\u003c/strong>\u003cbr>\u003cstrong>Completed:\u003c/strong>\u003cbr>\n-I2C reset mapping issue: Fixed the mapping according to latest RTL. Raised the PR in Uboot and Linux. Both got approved and merged. \u003cbr>\nTickets assign regarding this task. \u003cbr>[ELP-832] [KM][U-Boot][Emulator] Agilex27 DT I2C reset IDs swapped: i2c@904e000/904f000 never leave…\u003cbr>[ELP-825] I2C reset fields in Uboot are not right for km. - Jira  \u003cbr>[ELP-826] I2C reset fields in dts nodes of linux are not right for KM - Jira\u003cbr>\n-Merged in main retested the SD boot and reported it to simics team. (Assigned by Ang)\u003c/p>\u003cp>-Found bugs in simics model related to reset. Bug is being reported to simics team in the group. Waiting for their response.  (Assigned by Ang)\u003c/p>\u003cp>-Found the root cause and raised the PR for the issues regarding the 27.1 release branch. (Assigned Ching Fong)\u003c/p>\u003cp> \u003c/p>\u003cp>\u003cstrong>In Progress:\u003c/strong>\u003cbr>\n-Continuously Testing new Simics release (Assigned by Ang).\u003cbr>\n-Helping Ching fong resolve the issues of CI and CD pipelines. \u003cbr>\n-Providing required esw binaries to Simics team. (Requested by Velmurugan)\u003c/p>"},"status-27":{"name":"HPS Zephyr","lead":"\u003cp>\u003cstrong>Summary\u003c/strong>\u003c/p>\u003cp>Zephyr OS 26.3.1 development is complete, with final validation, regression and repository release preparation underway ahead of the cloud cutover. The \u003cstrong>27.1 scope is finalized\u003c/strong>, development is underway.\u003c/p>\u003cp>\u003cstrong>\u003cbr>Engineering Status\u003c/strong>\u003c/p>\u003cp>\u003cstrong>Waleed:\u003c/strong>\u003c/p>\u003cul>\u003cli>\u003cstrong>In Progress:\u003c/strong> Refining the Phase 2 FPGA configuration methodology based on Kalan's technical feedback, addressing implementation concerns and updating the proposal.\u003c/li>\u003c/ul>\u003cp>\u003cstrong>Hareem:\u003c/strong>\u003c/p>\u003cul>\u003cli>\u003cstrong>In Progress:\u003c/strong> KM cold/warm reset validation; one issue fixed and tested, remaining issues pending with the KM team.\u003c/li>\u003cli>\u003cstrong>In Progress:\u003c/strong> Final regression testing and validation supporting the 26.3.1 release.\u003c/li>\u003c/ul>\u003cp>\u003cstrong>Maryam:\u003c/strong>\u003c/p>\u003cul>\u003cli>\u003cstrong>In Review:\u003c/strong> 27.1 bitstream hooks PR updated with requested changes; awaiting further review.\u003c/li>\u003cli>\u003cstrong>In Progress:\u003c/strong> Final testing and validation for push of 26.3.1 release.\u003c/li>\u003c/ul>\u003cp>\u003cstrong>Murtaza:\u003c/strong>\u003c/p>\u003cul>\u003cli>\u003cstrong>Completed:\u003c/strong> Legacy SPI controller testing and extensive KM UART driver validation, including baud-rate configurations, parity, stop bits and loopback.\u003c/li>\u003cli>\u003cstrong>In Progress: \u003c/strong>Agilex 3 support activities on multiple peripherals/devices\u003c/li>\u003cli>\u003cstrong>Pending:\u003c/strong> Watchdog-related fixes from the responsible team (ATF/Simics).\u003c/li>\u003c/ul>\u003cp>\u003cstrong>Ashraf:\u003c/strong>\u003c/p>\u003cul>\u003cli>\u003cstrong>In Progress:\u003c/strong> Rebasing and integrating the 26.3.1 codebase onto Zephyr 4.5; merging individual development branches, resolving conflicts and coordinating final validation.\u003c/li>\u003c/ul>","rest":""},"status-130":{"name":"Platform Firmware Resilience (PFR)","lead":"\u003cp>Platform Firmware Resilience (PFR) \u003cstrong>knowledge-transfer and validation preparation in progress\u003c/strong>, with formal execution planned for January 2027. The project focuses on validating firmware integrity and security mechanisms that prevent unauthorized firmware images, flash modifications, and runtime tampering on Intel development platforms. The team is received documentation and technical handover from Intel engineers, with validation expected to continue into \u003cstrong>March–April 2027\u003c/strong>, subject to scope and test execution.\u003c/p>Engineering Status\u003cul>\u003cli>\u003cstrong>In Progress:\u003c/strong> Initial technical onboarding, documentation review, and handover from Intel engineers ahead of their December transition.\u003c/li>\u003cli>\u003cstrong>Planned:\u003c/strong> Validation of multiple firmware resilience test cases covering image integrity, unauthorized firmware loading, flash corruption, and runtime modification protection. Formal project execution starting \u003cstrong>January 2027\u003c/strong>.\n\u003cul>\u003cli>OKS DC-SCM Intel Dev kit\u003c/li>\u003c/ul>\u003c/li>\u003cli>\u003cstrong>Pending:\u003c/strong> Intel development kit board/version details, test specifications, and validation scope confirmation.\u003c/li>\u003c/ul>","rest":""},"status-131":{"name":"PLL Firmware Development","lead":"\u003cp>PLL firmware development \u003cstrong>initial onboarding and requirements-understanding in progress\u003c/strong>, assigned to IP-based firmware development. The firmware will support programmable PLL clock configuration, including runtime frequency adjustments. Development has not formally started, and the team is reviewing initial documentation while awaiting detailed technical requirements. Work may extend into Q1 2027.\u003c/p>","rest":"Engineering Status\u003cul>\u003cli>\u003cstrong>In Progress:\u003c/strong> Reviewing technical documentation and understanding PLL firmware architecture and requirements.\u003c/li>\u003cli>\u003cstrong>Planned:\u003c/strong> Firmware development supporting runtime PLL frequency configuration and control.\u003c/li>\u003cli>\u003cstrong>Planned:\u003c/strong> Technical kickoff, IP/platform details, development scope, and task assignments from Shahid.\u003c/li>\u003c/ul>"},"status-26":{"name":"Windows Driver PCIe","lead":"\u003cp>\u003cstrong>Summary:\u003c/strong>\u003c/p>\u003cp>The team has completed the eDMA driver work and is awaiting feedback from Altera's field team. Testing and debugging of the MCDMA driver are ongoing, with its release scheduled for the end of December.\u003c/p>","rest":"\u003cp>\u003cstrong>Engineering Status:\u003c/strong>\u003c/p>\u003cp>\u003cstrong>Completed:\u003c/strong>\u003c/p>\u003cp>MCDMA driver development has been completed.\u003c/p>\u003cp>The eDMA driver was released on Friday to Altera's field team for feedback. Feedback is pending.\u003c/p>\u003cp> \u003c/p>\u003cp>\u003cstrong>In Progress:\u003c/strong>\u003c/p>\u003cp>MCDMA driver testing and debugging are ongoing.\u003c/p>\u003cp> \u003c/p>\u003cp>\u003cstrong>Planned:\u003c/strong>\u003c/p>\u003cp>MCDMA driver release is scheduled for the end of December.\u003c/p>"}},"descriptions":{"description-project-44":{"name":"Fusa Development","text":"SDM Functional Safety (FuSa) development executed jointly by Logic Silicon and the Bangalore team. \n\nBangalore retains greater familiarity and ownership of the existing codebase; Logic Silicon develops and reviews work internally, then submits it to Bangalore for final review and approval."},"description-project-47":{"name":"HPS Linux","text":"The project is focused on board bring-up and maintenance of the software stack around U-Boot and Linux.      \n\nThe team supports the boot flow, peripheral drivers, and issues that appear when IP or hardware changes are introduced. The scope mainly covers the HPS side"},"description-project-27":{"name":"HPS Zephyr","text":"Maintain and enhance the Zephyr RTOS software stack for Agilex platforms, including HPS drivers, kernel support, peripheral drivers, sample applications, and HPS-to-FPGA fabric integration. The current focus is on rebasing the existing stack to the latest Zephyr release, validating functionality, and supporting ongoing feature additions, driver development, and release commitments."},"description-project-130":{"name":"Platform Firmware Resilience (PFR)","text":"The project focuses on validating firmware integrity and security mechanisms that prevent unauthorized firmware images, flash modifications, and runtime tampering on Intel development platforms. OKS DC-SCM is the board where validation needs to be done."},"description-project-131":{"name":"PLL Firmware Development","text":"The firmware will support programmable PLL clock configuration, including runtime frequency adjustments."},"description-project-26":{"name":"Windows Driver PCIe","text":"Windows driver development for Altera FPGA PCIe DMA. \n\nThe FPGA PCIe DMA IP transfers large amounts of data between FPGA-side memory/logic and a Windows PC. The driver makes that hardware usable from Windows, covering device detection, configuration, BAR/register mapping, DMA buffer allocation, transfers, interrupts, and status. A user-space test application validates PC-to-FPGA and FPGA-to-PC DMA paths."},"description-project-113":{"name":"ARM Software Projects","text":"Reporting Done on JIRA"}}}</script>
   <script>
+    function statusRowVisible(el) {
+      const row = el.closest('tr');
+      if (row && row.classList.contains('sub') && !row.classList.contains('is-open')) return false;
+      const section = el.closest('.view-section');
+      if (section && !section.classList.contains('is-open')) return false;
+      return true;
+    }
+    function markClipNode(node) {
+      if (!node) return;
+      if (node.nodeType === 1) {
+        node.classList.add('report-clip');
+        return;
+      }
+      if (node.nodeType !== 3 || !node.textContent) return;
+      const span = document.createElement('span');
+      span.className = 'report-clip';
+      node.replaceWith(span);
+      span.append(node);
+    }
+    function hideAfterNode(node, root) {
+      let current = node;
+      while (current && current !== root) {
+        let sib = current.nextSibling;
+        while (sib) {
+          const next = sib.nextSibling;
+          markClipNode(sib);
+          sib = next;
+        }
+        current = current.parentNode;
+      }
+    }
+    function clipAfter(root, keep) {
+      if (keep <= 0) {
+        [...root.childNodes].forEach(markClipNode);
+        return;
+      }
+      const nodes = [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) nodes.push(node);
+      let remaining = keep;
+      let previous = null;
+      for (const textNode of nodes) {
+        const len = textNode.textContent.length;
+        if (remaining >= len) {
+          remaining -= len;
+          if (len) previous = textNode;
+          continue;
+        }
+        if (remaining === 0) {
+          if (previous) hideAfterNode(previous, root);
+          else {
+            markClipNode(textNode);
+            hideAfterNode(textNode, root);
+          }
+          return;
+        }
+        textNode.splitText(remaining);
+        hideAfterNode(textNode, root);
+        return;
+      }
+    }
+    function visibleTextNodes(root) {
+      const nodes = [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement && node.parentElement.closest('.report-clip')) continue;
+        nodes.push(node);
+      }
+      return nodes;
+    }
+    function glueTail(copy, more) {
+      const tail = document.createElement('span');
+      tail.className = 'more-tail';
+      const nodes = visibleTextNodes(copy);
+      let last = null;
+      for (const textNode of nodes) {
+        if (textNode.textContent.trim()) last = textNode;
+      }
+      if (!last) {
+        tail.append(more);
+        copy.append(tail);
+        return;
+      }
+      const original = last.textContent;
+      let end = original.length;
+      while (end > 0 && original[end - 1].trim() === '') end -= 1;
+      let splitAt = end;
+      while (splitAt > 0 && original[splitAt - 1].trim() !== '') splitAt -= 1;
+      const prefix = original.slice(0, splitAt);
+      const word = original.slice(splitAt, end);
+      last.textContent = prefix;
+      tail.append(document.createTextNode(word), document.createTextNode(' '), more);
+      if (prefix) last.after(tail);
+      else {
+        last.before(tail);
+        last.remove();
+      }
+      let extra = tail.nextSibling;
+      while (extra && extra.nodeType === 1 && extra.tagName === 'BR') {
+        extra.classList.add('report-clip');
+        extra = extra.nextSibling;
+      }
+    }
+    function fitStatusLead(el) {
+      if (!statusRowVisible(el)) return;
+      const copy = el.querySelector('.status-copy, .desc-copy');
+      const more = el.querySelector('.status-more-wrap, .desc-more-wrap');
+      if (!copy || !more) return;
+      const line = parseFloat(getComputedStyle(el).lineHeight);
+      if (!line) return;
+      if (copy.dataset.sourceHtml == null) {
+        if (copy.contains(more)) more.remove();
+        copy.dataset.sourceHtml = copy.innerHTML;
+      }
+      const hasRest = el.dataset.hasRest === 'true';
+      function restore() {
+        if (more.parentNode) more.remove();
+        copy.innerHTML = copy.dataset.sourceHtml;
+      }
+      function lineTops(root) {
+        const tops = new Set();
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          if (!node.textContent.trim()) continue;
+          if (node.parentElement && node.parentElement.closest('.report-clip')) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const rect of range.getClientRects()) {
+            if (rect.width > 0 && rect.height > 0) tops.add(Math.round(rect.top));
+          }
+        }
+        return tops;
+      }
+      function placedOk() {
+        const tail = copy.querySelector('.more-tail');
+        const button = tail && tail.querySelector('button');
+        if (button && tail) {
+          const word = [...tail.childNodes].find((item) => item.nodeType === 3 && item.textContent.trim());
+          if (word) {
+            const end = word.textContent.trimEnd().length;
+            if (end) {
+              const wordTop = () => {
+                const range = document.createRange();
+                range.setStart(word, end - 1);
+                range.setEnd(word, end);
+                return range.getBoundingClientRect().top;
+              };
+              if (Math.abs(wordTop() - button.getBoundingClientRect().top) > 2) return false;
+            }
+          }
+        }
+        return lineTops(copy).size <= 4;
+      }
+      restore();
+      const overflow = lineTops(copy).size > 4;
+      const linked = overflow || hasRest;
+      el.classList.add('is-open');
+      el.classList.toggle('is-overflow', overflow);
+      el.classList.toggle('is-linked', linked);
+      if (!linked) {
+        el.append(more);
+        return;
+      }
+      const full = (() => {
+        let text = '';
+        const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) text += node.textContent;
+        return text;
+      })();
+      const total = full.length;
+      function snap(length) {
+        if (length >= total) return total;
+        let end = length;
+        const spaceAt = (index) => {
+          const ch = full[index];
+          return !ch || ch.trim() === '';
+        };
+        if (end > 0 && !spaceAt(end - 1) && !spaceAt(end)) {
+          while (end > 0 && !spaceAt(end - 1)) end -= 1;
+        }
+        while (end > 0 && spaceAt(end - 1)) end -= 1;
+        return end;
+      }
+      function apply(length) {
+        restore();
+        const keep = snap(length);
+        if (keep < total) clipAfter(copy, keep);
+        glueTail(copy, more);
+        return placedOk();
+      }
+      if (apply(total)) {
+        el.classList.toggle('is-overflow', false);
+        return;
+      }
+      el.classList.add('is-overflow', 'is-linked');
+      let lo = 0;
+      let hi = Math.max(0, total - 1);
+      let best = 0;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (apply(mid)) {
+          best = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      apply(best);
+      el.classList.add('is-open', 'is-overflow', 'is-linked');
+    }
+    function fitStatusLeads(root) {
+      const scope = root && root.querySelectorAll ? root : document;
+      scope.querySelectorAll('.status-lead, .desc-lead').forEach(fitStatusLead);
+    }
     function setOpen(button, open) {
       const row = button.closest('tr');
       const id = row && row.getAttribute('data-project');
@@ -301,15 +698,33 @@
       document.querySelectorAll('tr.sub[data-parent="' + id + '"]').forEach((sub) => {
         sub.classList.toggle('is-open', open);
       });
+      if (open && row) fitStatusLeads(row.parentElement);
     }
     document.querySelectorAll('button.expand').forEach((button) => {
       button.addEventListener('click', () => setOpen(button, button.getAttribute('aria-expanded') !== 'true'));
     });
-    document.querySelector('.expand-all')?.addEventListener('click', () => {
-      document.querySelectorAll('button.expand').forEach((button) => setOpen(button, true));
+    function setSectionOpen(section, open) {
+      section.classList.toggle('is-open', open);
+      const button = section.querySelector('.section-toggle');
+      if (!button) return;
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const chevron = button.querySelector('.chevron');
+      if (chevron) chevron.textContent = open ? '▼' : '▶';
+    }
+    document.querySelectorAll('button.section-toggle').forEach((button) => {
+      button.addEventListener('click', () => {
+        const section = button.closest('.view-section');
+        if (!section) return;
+        setSectionOpen(section, !section.classList.contains('is-open'));
+        if (section.classList.contains('is-open')) fitStatusLeads(section);
+      });
     });
-    document.querySelector('.collapse-all')?.addEventListener('click', () => {
-      document.querySelectorAll('button.expand').forEach((button) => setOpen(button, false));
+    document.querySelector('.expand-sections')?.addEventListener('click', () => {
+      document.querySelectorAll('.view-section').forEach((section) => setSectionOpen(section, true));
+      fitStatusLeads(document);
+    });
+    document.querySelector('.collapse-sections')?.addEventListener('click', () => {
+      document.querySelectorAll('.view-section').forEach((section) => setSectionOpen(section, false));
     });
     const dialog = document.getElementById('shared-dialog');
     const dialogTitle = document.getElementById('shared-title');
@@ -320,10 +735,11 @@
       if (!dialog || !dialogTitle || !dialogBody) return;
       const people = (listData.resources && listData.resources[key]) || [];
       dialogTitle.textContent = 'Resources — ' + label;
+      dialogBody.className = '';
       dialogBody.replaceChildren();
       const table = document.createElement('table');
       table.className = 'project-people';
-      table.innerHTML = '<thead><tr><th>Name</th><th class="num">Utilization</th></tr></thead>';
+      table.innerHTML = '<thead><tr><th>Name</th><th>Job title</th><th class="num">Utilization</th></tr></thead>';
       const tbody = document.createElement('tbody');
       for (const person of people) {
         const row = document.createElement('tr');
@@ -335,22 +751,74 @@
           type.textContent = ' · ' + person.department;
           nameCell.append(type);
         }
+        const titleCell = document.createElement('td');
+        titleCell.textContent = person.job_title || '';
         const utilizationCell = document.createElement('td');
         utilizationCell.className = 'num';
         utilizationCell.textContent = person.utilization_percent + '%';
-        row.append(nameCell, utilizationCell);
+        row.append(nameCell, titleCell, utilizationCell);
         tbody.append(row);
       }
       if (!people.length) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 2;
+        cell.colSpan = 3;
         cell.textContent = 'No resources.';
         row.append(cell);
         tbody.append(row);
       }
       table.append(tbody);
       dialogBody.append(table);
+      dialog.hidden = false;
+    }
+    function openStatus(key) {
+      if (!dialog || !dialogTitle || !dialogBody) return;
+      const item = (listData.statuses && listData.statuses[key]) || null;
+      if (!item) return;
+      dialogTitle.textContent = 'Status — ' + (item.name || '');
+      dialogBody.className = 'status-dialog';
+      dialogBody.replaceChildren();
+      const lead = document.createElement('div');
+      lead.className = 'status-dialog-lead';
+      lead.innerHTML = item.lead || '';
+      dialogBody.append(lead);
+      const restHtml = item.rest || '';
+      if (restHtml.trim()) {
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'status-details';
+        toggle.setAttribute('aria-expanded', 'false');
+        const icon = document.createElement('span');
+        icon.className = 'play';
+        icon.setAttribute('aria-hidden', 'true');
+        const label = document.createElement('span');
+        label.textContent = 'Show details';
+        toggle.append(icon, label);
+        const rest = document.createElement('div');
+        rest.className = 'status-dialog-rest';
+        rest.hidden = true;
+        rest.innerHTML = restHtml;
+        toggle.addEventListener('click', () => {
+          const open = rest.hidden;
+          rest.hidden = !open;
+          toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+          label.textContent = open ? 'Hide details' : 'Show details';
+        });
+        dialogBody.append(toggle, rest);
+      }
+      dialog.hidden = false;
+    }
+    function openDescription(key) {
+      if (!dialog || !dialogTitle || !dialogBody) return;
+      const item = (listData.descriptions && listData.descriptions[key]) || null;
+      if (!item) return;
+      dialogTitle.textContent = 'Description — ' + (item.name || '');
+      dialogBody.className = 'status-dialog';
+      dialogBody.replaceChildren();
+      const body = document.createElement('div');
+      body.className = 'status-dialog-lead';
+      body.textContent = item.text || '';
+      dialogBody.append(body);
       dialog.hidden = false;
     }
     document.body.addEventListener('click', (event) => {
@@ -360,12 +828,42 @@
         openResources(button.dataset.key, button.dataset.label || '');
         return;
       }
+      const statusButton = event.target.closest && event.target.closest('.status-more-wrap');
+      if (statusButton) {
+        event.preventDefault();
+        const statusKey = statusButton.querySelector('.status-more')?.dataset.statusKey;
+        if (statusKey) openStatus(statusKey);
+        return;
+      }
+      const descButton = event.target.closest && event.target.closest('.desc-more-wrap');
+      if (descButton) {
+        event.preventDefault();
+        const descKey = descButton.querySelector('.desc-more')?.dataset.descKey;
+        if (descKey) openDescription(descKey);
+        return;
+      }
       if (!dialog || dialog.hidden) return;
+      if (event.target.closest('.status-details')) return;
       if (event.target.closest('.shared-close') || event.target === dialog) dialog.hidden = true;
     });
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && dialog && !dialog.hidden) dialog.hidden = true;
     });
+    function restoreReportText() {
+      document.querySelectorAll('.status-copy, .desc-copy').forEach((copy) => {
+        if (copy.dataset.sourceHtml == null) return;
+        const lead = copy.closest('.status-lead, .desc-lead');
+        const more = lead && lead.querySelector('.status-more-wrap, .desc-more-wrap');
+        if (more) more.remove();
+        copy.innerHTML = copy.dataset.sourceHtml;
+        if (more && lead) lead.append(more);
+      });
+    }
+    fitStatusLeads(document);
+    window.addEventListener('resize', () => fitStatusLeads(document));
+    window.addEventListener('beforeprint', restoreReportText);
+    window.addEventListener('afterprint', () => fitStatusLeads(document));
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitStatusLeads(document));
 </script>
 </body>
 </html>

@@ -22,6 +22,12 @@ function projectsPath(group, setId) {
   return text ? `/?${text}` : '/';
 }
 
+function firstViewInSet(groups, setId) {
+  if (!setId || setId === 'all') return null;
+  const match = groups.find((item) => String(item.view_set_id) === String(setId));
+  return match ? String(match.id) : null;
+}
+
 function projectsSearch(group, setId) {
   const path = projectsPath(group, setId);
   return path === '/' ? '' : path.slice(1);
@@ -229,6 +235,12 @@ export default function App() {
       const owner = selectedView.view_set_id == null ? 'all' : String(selectedView.view_set_id);
       if (owner !== nextSet) nextGroup = null;
     }
+    if (nextSet && nextSet !== 'all') {
+      const inSet = nextGroup && groups.some((item) => (
+        String(item.id) === String(nextGroup) && String(item.view_set_id) === String(nextSet)
+      ));
+      if (!inSet) nextGroup = firstViewInSet(groups, nextSet);
+    }
     const path = projectsPath(nextGroup, nextSet);
     if (currentLocation() === path) return;
     window.history.replaceState(null, '', path);
@@ -277,7 +289,7 @@ export default function App() {
       viewSets={viewSets}
       groups={groups}
       setId={route.setId}
-      onSelectSet={(value) => go(projectsPath(null, value))}
+      onSelectSet={(value) => go(projectsPath(firstViewInSet(groups, value), value))}
       onGroupsChanged={reloadGroups}
     >
       {route.view === 'resources' ? (

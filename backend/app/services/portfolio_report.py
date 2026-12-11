@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.clock import as_utc, iso, utcnow
 from app.models import (
     Department,
+    Designation,
     Project,
     ProjectGroup,
     ProjectGroupMember,
@@ -17,10 +18,10 @@ from app.models import (
     Resource,
     ViewSet,
 )
-from app.report_html import report_plain_text
+from app.report_html import clean_report_body
 from app.roles import LIFECYCLE, ReportFlag
 
-OMITTED_STATUSES = frozenset({"assessment", "completed"})
+OMITTED_STATUSES = frozenset({"assessment"})
 NOT_WITH_PMO = "Status not available. Reporting is not with PMO."
 STATUS_LABELS = dict(LIFECYCLE)
 FLAG_LABELS = {
@@ -41,12 +42,15 @@ def combine_resources(*groups: list[dict]) -> list[dict]:
                     "id": person["id"],
                     "name": person["name"],
                     "department_name": person.get("department_name") or "",
+                    "designation_name": person.get("designation_name") or "",
                     "utilization_percent": int(person["utilization_percent"]),
                 }
             else:
                 current["utilization_percent"] += int(person["utilization_percent"])
                 if not current["department_name"] and person.get("department_name"):
                     current["department_name"] = person["department_name"]
+                if not current["designation_name"] and person.get("designation_name"):
+                    current["designation_name"] = person["designation_name"]
     return sorted(totals.values(), key=lambda item: (item["name"].lower(), item["id"]))
 
 
@@ -78,14 +82,16 @@ def _assignments(db: Session) -> dict[int, list[dict]]:
             Resource.id,
             Resource.name,
             Department.name,
+            Designation.name,
             ProjectResource.utilization_percent,
             Resource.resigned,
         )
         .join(Resource, Resource.id == ProjectResource.resource_id)
         .join(Department, Department.id == Resource.department_id)
+        .outerjoin(Designation, Designation.id == Resource.designation_id)
     ).all()
     grouped: dict[int, list[dict]] = defaultdict(list)
-    for project_id, resource_id, name, department_name, utilization, resigned in rows:
+    for project_id, resource_id, name, department_name, designation_name, utilization, resigned in rows:
         if resigned:
             continue
         grouped[project_id].append(
@@ -93,12 +99,22 @@ def _assignments(db: Session) -> dict[int, list[dict]]:
                 "id": resource_id,
                 "name": name,
                 "department_name": department_name,
+                "designation_name": designation_name or "",
                 "utilization_percent": int(utilization),
             }
         )
     for people in grouped.values():
         people.sort(key=lambda item: (item["name"].lower(), item["id"]))
     return grouped
+
+
+def _status_html(body: str | None) -> str:
+    if not isinstance(body, str) or not body.strip():
+        return ""
+    try:
+        return clean_report_body(body)
+    except ValueError:
+        return ""
 
 
 def _status_fields(
@@ -127,7 +143,7 @@ def _status_fields(
             "flag": None,
             "flag_label": None,
         }
-    text = report_plain_text(report.body) if report is not None else ""
+    text = _status_html(report.body) if report is not None else ""
     flag = report.flag if report is not None else None
     return {
         "reports_with_pmo": True,

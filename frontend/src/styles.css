@@ -583,12 +583,6 @@ input[type="checkbox"], input[type="radio"] {
 .data.sub-activity-table .actions-col .row-actions { justify-content: flex-end; }
 .data.projects-table .desc-cell { width: 55%; max-width: none; }
 .data.projects-table .desc-cell .desc-clamp { min-width: 100%; max-width: none; }
-.data.projects-table th.views-cell,
-.data.projects-table td.views-cell {
-  width: 16rem;
-  min-width: 16rem;
-  max-width: 16rem;
-}
 .form-actions { display: flex; gap: 0.5rem; align-items: center; }
 .check-group {
   grid-column: 1 / -1;
@@ -670,13 +664,23 @@ input[type="checkbox"], input[type="radio"] {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-.flag--no-pmo {
+.flag--no-pmo,
+.flag--report-late,
+.flag--report-overdue {
   padding: 0.02rem 0.32rem;
+  font-size: 0.52rem;
+  letter-spacing: 0.03em;
+}
+.flag--no-pmo,
+.flag--report-late {
   color: oklch(0.46 0.12 70);
   border-color: color-mix(in oklch, oklch(0.62 0.14 70) 50%, var(--border));
   background: color-mix(in oklch, oklch(0.78 0.14 85) 28%, var(--card));
-  font-size: 0.52rem;
-  letter-spacing: 0.03em;
+}
+.flag--report-overdue {
+  color: var(--destructive);
+  border-color: color-mix(in oklch, var(--destructive) 50%, var(--border));
+  background: color-mix(in oklch, var(--destructive) 14%, var(--card));
 }
 .company-label { display: inline-flex; align-items: center; vertical-align: middle; gap: 0.4rem; margin-right: 0.75rem; }
 .company-label--icon { gap: 0; margin-right: 0.3rem; }
@@ -1645,10 +1649,16 @@ input[type="checkbox"], input[type="radio"] {
     inset 3px 0 0 var(--destructive),
     inset 10px 0 8px -6px color-mix(in oklch, var(--destructive) 40%, transparent);
 }
-.dark .flag--no-pmo {
+.dark .flag--no-pmo,
+.dark .flag--report-late {
   color: oklch(0.84 0.12 85);
   border-color: color-mix(in oklch, oklch(0.75 0.14 85) 50%, var(--border));
   background: color-mix(in oklch, oklch(0.72 0.12 80) 28%, var(--card));
+}
+.dark .flag--report-overdue {
+  color: var(--destructive);
+  border-color: color-mix(in oklch, var(--destructive) 55%, var(--border));
+  background: color-mix(in oklch, var(--destructive) 22%, var(--card));
 }
 .dark .report-label--risk { color: oklch(0.84 0.12 85); }
 .dark .report-label--decision { color: oklch(0.8 0.12 155); }
@@ -1686,6 +1696,16 @@ input[type="checkbox"], input[type="radio"] {
   outline-offset: 2px;
 }
 .rich-text__toolbar button.rich-text__swatch:disabled { cursor: default; opacity: 0.45; }
+.rich-text__toolbar button.rich-text__swatch--reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1;
+}
 .rich-text__box {
   min-height: 6rem;
   padding: 0.55rem 0.7rem;

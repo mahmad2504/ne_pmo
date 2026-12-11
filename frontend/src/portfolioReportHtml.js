@@ -1,3 +1,5 @@
+import { splitReportHtml } from './reportHtml.js';
+
 const DISCLAIMER = 'Disclaimer. This report was produced by AI-assisted software and may contain errors. Please report any discrepancy you find.';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const TONES = ['sw', 'dv', 'ai', 'na'];
@@ -270,28 +272,123 @@ const REPORT_STYLE = `
     table.family td.st.st-not-pmo { background: #fff4d6; color: #7a4e00; font-weight: 600; box-shadow: inset 4px 0 0 #b45309; }
     table.family td.st.st-reported { background: #f0fdf4; color: #3f6b4e; font-weight: 600; box-shadow: inset 4px 0 0 #86efac; }
     table.family td.st.st-stale { background: #fef2f2; color: #9f1239; font-weight: 600; box-shadow: inset 4px 0 0 #fca5a5; }
-    .status-stack { display: flex; flex-direction: column; }
-    .status-main { white-space: pre-wrap; }
+    .status-stack { display: flex; flex-direction: column; background: inherit; }
+    .status-lead {
+      line-height: 1.45;
+      max-height: calc(1.45em * 4);
+      overflow: hidden;
+      background: inherit;
+    }
+    .status-lead.is-open { max-height: none; overflow: visible; }
+    .status-copy { display: inline; font-weight: 400; white-space: pre-wrap; }
+    .status-copy--blocks { display: block; white-space: normal; }
+    .status-rest { display: none; font-weight: 400; white-space: normal; }
+    .status-copy p,
+    .status-copy div,
+    .status-rest p,
+    .status-rest div,
+    .status-dialog-lead p,
+    .status-dialog-lead div,
+    .status-dialog-rest p,
+    .status-dialog-rest div { margin: 0; }
+    .status-copy ul,
+    .status-copy ol,
+    .status-rest ul,
+    .status-rest ol,
+    .status-dialog-lead ul,
+    .status-dialog-lead ol,
+    .status-dialog-rest ul,
+    .status-dialog-rest ol { margin: 0.35em 0; padding-inline-start: 1.25em; }
+    .status-copy ul,
+    .status-rest ul,
+    .status-dialog-lead ul,
+    .status-dialog-rest ul { list-style: disc; }
+    .status-copy ol,
+    .status-rest ol,
+    .status-dialog-lead ol,
+    .status-dialog-rest ol { list-style: decimal; }
+    .status-copy li,
+    .status-rest li,
+    .status-dialog-lead li,
+    .status-dialog-rest li { display: list-item; }
+    .status-copy strong,
+    .status-copy b,
+    .status-rest strong,
+    .status-rest b,
+    .status-dialog-lead strong,
+    .status-dialog-lead b,
+    .status-dialog-rest strong,
+    .status-dialog-rest b { font-weight: 700; }
+    .status-copy em,
+    .status-copy i,
+    .status-rest em,
+    .status-rest i,
+    .status-dialog-lead em,
+    .status-dialog-lead i,
+    .status-dialog-rest em,
+    .status-dialog-rest i { font-style: italic; }
+    .status-more-wrap,
+    .desc-more-wrap { display: none; }
+    .status-lead.is-linked .status-more-wrap,
+    .desc-lead.is-linked .desc-more-wrap,
+    .desc-lead.is-overflow .desc-more-wrap { display: inline; }
+    .more-tail { white-space: nowrap; }
+    .report-clip { display: none !important; }
+    button.status-more,
+    button.desc-more {
+      border: 0;
+      padding: 0;
+      background: none;
+      color: #1d4ed8;
+      font: inherit;
+      font-style: normal;
+      font-weight: 600;
+      line-height: inherit;
+      vertical-align: baseline;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .desc-lead {
+      line-height: 1.45;
+      max-height: calc(1.45em * 4);
+      overflow: hidden;
+    }
+    .desc-lead.is-open { max-height: none; overflow: visible; }
+    .desc-copy { white-space: pre-wrap; }
     .status-week-note { margin: 8px 0 0; font-size: 12px; font-weight: 400; }
     .work-risk-mark { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+    .view-section > h2 {
+      margin: 28px 0 12px;
+      padding: 0;
+      border-left: 5px solid var(--navy-2);
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--navy-2);
+    }
+    button.section-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      margin: 0;
+      padding: 8px 0 8px 12px;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      text-align: left;
+      cursor: pointer;
+    }
+    button.section-toggle .chevron { font-size: 12px; line-height: 1; }
+    .view-section:not(.is-open) > table { display: none; }
     tbody tr:nth-child(even) { background: var(--wash); }
     tbody tr:not(.sub) td:first-child { font-weight: 600; }
-    .view-labels { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
-    .tag {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-    .tag.sw { background: #ccfbf1; color: #115e59; }
-    .tag.dv { background: #e0e7ff; color: #3730a3; }
-    .tag.ai { background: #e0f2fe; color: #075985; }
-    .tag.na { background: #dcfce7; color: #166534; }
     tr.sub { display: none; }
     tr.sub.is-open { display: table-row; }
-    button.expand, button.expand-all, button.collapse-all {
+    button.expand, button.expand-sections, button.collapse-sections {
       background: transparent;
       color: var(--navy-2);
       border: 0;
@@ -365,8 +462,43 @@ const REPORT_STYLE = `
     }
     table.project-people tbody tr td:first-child { font-size: 15px; font-weight: 600; }
     table.project-people .shared-person-type { color: var(--muted); font-size: 12px; font-weight: 500; }
+    .status-dialog {
+      padding: 22px 24px 28px;
+      color: var(--ink);
+      font-size: 15px;
+      font-weight: 400;
+      line-height: 1.55;
+    }
+    .status-dialog-lead,
+    .status-dialog-rest { white-space: pre-wrap; }
+    .status-dialog-rest { margin-top: 14px; }
+    button.status-details {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 16px;
+      padding: 7px 12px 7px 10px;
+      border: 1px solid #222;
+      background: #fff;
+      color: var(--navy);
+      font: inherit;
+      font-weight: 700;
+      line-height: 1.2;
+      cursor: pointer;
+    }
+    button.status-details .play {
+      width: 0;
+      height: 0;
+      border-style: solid;
+      border-width: 5px 0 5px 9px;
+      border-color: transparent transparent transparent #1d4ed8;
+    }
+    button.status-details[aria-expanded="true"] .play {
+      border-width: 9px 5px 0 5px;
+      border-color: #1d4ed8 transparent transparent transparent;
+    }
     .sub-toggle { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
-    button.expand-all, button.collapse-all { border: 1px solid var(--navy-2); padding: 6px 12px; color: var(--navy); font-size: 13px; }
+    button.expand-sections, button.collapse-sections { border: 1px solid var(--navy-2); padding: 6px 12px; color: var(--navy); font-size: 13px; }
     .sub-name { padding-left: 22px; color: var(--muted); font-weight: 400; }
     @media (max-width: 720px) {
       .page { margin: 0; border: 0; }
@@ -377,13 +509,241 @@ const REPORT_STYLE = `
     @media print {
       body { background: #fff; }
       .page { margin: 0; border: 0; max-width: none; }
-      button.print, .sub-toggle, button.expand, .shared-backdrop { display: none; }
+      button.print, .sub-toggle, button.expand, .shared-backdrop, .status-more-wrap, .desc-more-wrap { display: none !important; }
+      .status-copy .report-clip { display: revert !important; }
       tr.sub { display: table-row; }
-      .page > header, th, .kpi, td.st, .tag { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .status-lead, .status-lead.is-open, .status-lead.is-overflow { max-height: none; overflow: visible; }
+      .desc-lead, .desc-lead.is-open, .desc-lead.is-overflow {
+        max-height: calc(1.45em * 4);
+        overflow: hidden;
+      }
+      .status-rest { display: block; margin-top: 0.8em; }
+      .view-section:not(.is-open) > table { display: table; }
+      button.section-toggle .chevron { display: none; }
+      button.section-toggle { cursor: default; }
+      .page > header, .view-section > h2, th, .kpi, td.st { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
     }
 `;
 
 const REPORT_SCRIPT = `
+    function statusRowVisible(el) {
+      const row = el.closest('tr');
+      if (row && row.classList.contains('sub') && !row.classList.contains('is-open')) return false;
+      const section = el.closest('.view-section');
+      if (section && !section.classList.contains('is-open')) return false;
+      return true;
+    }
+    function markClipNode(node) {
+      if (!node) return;
+      if (node.nodeType === 1) {
+        node.classList.add('report-clip');
+        return;
+      }
+      if (node.nodeType !== 3 || !node.textContent) return;
+      const span = document.createElement('span');
+      span.className = 'report-clip';
+      node.replaceWith(span);
+      span.append(node);
+    }
+    function hideAfterNode(node, root) {
+      let current = node;
+      while (current && current !== root) {
+        let sib = current.nextSibling;
+        while (sib) {
+          const next = sib.nextSibling;
+          markClipNode(sib);
+          sib = next;
+        }
+        current = current.parentNode;
+      }
+    }
+    function clipAfter(root, keep) {
+      if (keep <= 0) {
+        [...root.childNodes].forEach(markClipNode);
+        return;
+      }
+      const nodes = [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) nodes.push(node);
+      let remaining = keep;
+      let previous = null;
+      for (const textNode of nodes) {
+        const len = textNode.textContent.length;
+        if (remaining >= len) {
+          remaining -= len;
+          if (len) previous = textNode;
+          continue;
+        }
+        if (remaining === 0) {
+          if (previous) hideAfterNode(previous, root);
+          else {
+            markClipNode(textNode);
+            hideAfterNode(textNode, root);
+          }
+          return;
+        }
+        textNode.splitText(remaining);
+        hideAfterNode(textNode, root);
+        return;
+      }
+    }
+    function visibleTextNodes(root) {
+      const nodes = [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement && node.parentElement.closest('.report-clip')) continue;
+        nodes.push(node);
+      }
+      return nodes;
+    }
+    function glueTail(copy, more) {
+      const tail = document.createElement('span');
+      tail.className = 'more-tail';
+      const nodes = visibleTextNodes(copy);
+      let last = null;
+      for (const textNode of nodes) {
+        if (textNode.textContent.trim()) last = textNode;
+      }
+      if (!last) {
+        tail.append(more);
+        copy.append(tail);
+        return;
+      }
+      const original = last.textContent;
+      let end = original.length;
+      while (end > 0 && original[end - 1].trim() === '') end -= 1;
+      let splitAt = end;
+      while (splitAt > 0 && original[splitAt - 1].trim() !== '') splitAt -= 1;
+      const prefix = original.slice(0, splitAt);
+      const word = original.slice(splitAt, end);
+      last.textContent = prefix;
+      tail.append(document.createTextNode(word), document.createTextNode(' '), more);
+      if (prefix) last.after(tail);
+      else {
+        last.before(tail);
+        last.remove();
+      }
+      let extra = tail.nextSibling;
+      while (extra && extra.nodeType === 1 && extra.tagName === 'BR') {
+        extra.classList.add('report-clip');
+        extra = extra.nextSibling;
+      }
+    }
+    function fitStatusLead(el) {
+      if (!statusRowVisible(el)) return;
+      const copy = el.querySelector('.status-copy, .desc-copy');
+      const more = el.querySelector('.status-more-wrap, .desc-more-wrap');
+      if (!copy || !more) return;
+      const line = parseFloat(getComputedStyle(el).lineHeight);
+      if (!line) return;
+      if (copy.dataset.sourceHtml == null) {
+        if (copy.contains(more)) more.remove();
+        copy.dataset.sourceHtml = copy.innerHTML;
+      }
+      const hasRest = el.dataset.hasRest === 'true';
+      function restore() {
+        if (more.parentNode) more.remove();
+        copy.innerHTML = copy.dataset.sourceHtml;
+      }
+      function lineTops(root) {
+        const tops = new Set();
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          if (!node.textContent.trim()) continue;
+          if (node.parentElement && node.parentElement.closest('.report-clip')) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const rect of range.getClientRects()) {
+            if (rect.width > 0 && rect.height > 0) tops.add(Math.round(rect.top));
+          }
+        }
+        return tops;
+      }
+      function placedOk() {
+        const tail = copy.querySelector('.more-tail');
+        const button = tail && tail.querySelector('button');
+        if (button && tail) {
+          const word = [...tail.childNodes].find((item) => item.nodeType === 3 && item.textContent.trim());
+          if (word) {
+            const end = word.textContent.trimEnd().length;
+            if (end) {
+              const wordTop = () => {
+                const range = document.createRange();
+                range.setStart(word, end - 1);
+                range.setEnd(word, end);
+                return range.getBoundingClientRect().top;
+              };
+              if (Math.abs(wordTop() - button.getBoundingClientRect().top) > 2) return false;
+            }
+          }
+        }
+        return lineTops(copy).size <= 4;
+      }
+      restore();
+      const overflow = lineTops(copy).size > 4;
+      const linked = overflow || hasRest;
+      el.classList.add('is-open');
+      el.classList.toggle('is-overflow', overflow);
+      el.classList.toggle('is-linked', linked);
+      if (!linked) {
+        el.append(more);
+        return;
+      }
+      const full = (() => {
+        let text = '';
+        const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) text += node.textContent;
+        return text;
+      })();
+      const total = full.length;
+      function snap(length) {
+        if (length >= total) return total;
+        let end = length;
+        const spaceAt = (index) => {
+          const ch = full[index];
+          return !ch || ch.trim() === '';
+        };
+        if (end > 0 && !spaceAt(end - 1) && !spaceAt(end)) {
+          while (end > 0 && !spaceAt(end - 1)) end -= 1;
+        }
+        while (end > 0 && spaceAt(end - 1)) end -= 1;
+        return end;
+      }
+      function apply(length) {
+        restore();
+        const keep = snap(length);
+        if (keep < total) clipAfter(copy, keep);
+        glueTail(copy, more);
+        return placedOk();
+      }
+      if (apply(total)) {
+        el.classList.toggle('is-overflow', false);
+        return;
+      }
+      el.classList.add('is-overflow', 'is-linked');
+      let lo = 0;
+      let hi = Math.max(0, total - 1);
+      let best = 0;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (apply(mid)) {
+          best = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      apply(best);
+      el.classList.add('is-open', 'is-overflow', 'is-linked');
+    }
+    function fitStatusLeads(root) {
+      const scope = root && root.querySelectorAll ? root : document;
+      scope.querySelectorAll('.status-lead, .desc-lead').forEach(fitStatusLead);
+    }
     function setOpen(button, open) {
       const row = button.closest('tr');
       const id = row && row.getAttribute('data-project');
@@ -394,15 +754,33 @@ const REPORT_SCRIPT = `
       document.querySelectorAll('tr.sub[data-parent="' + id + '"]').forEach((sub) => {
         sub.classList.toggle('is-open', open);
       });
+      if (open && row) fitStatusLeads(row.parentElement);
     }
     document.querySelectorAll('button.expand').forEach((button) => {
       button.addEventListener('click', () => setOpen(button, button.getAttribute('aria-expanded') !== 'true'));
     });
-    document.querySelector('.expand-all')?.addEventListener('click', () => {
-      document.querySelectorAll('button.expand').forEach((button) => setOpen(button, true));
+    function setSectionOpen(section, open) {
+      section.classList.toggle('is-open', open);
+      const button = section.querySelector('.section-toggle');
+      if (!button) return;
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const chevron = button.querySelector('.chevron');
+      if (chevron) chevron.textContent = open ? '▼' : '▶';
+    }
+    document.querySelectorAll('button.section-toggle').forEach((button) => {
+      button.addEventListener('click', () => {
+        const section = button.closest('.view-section');
+        if (!section) return;
+        setSectionOpen(section, !section.classList.contains('is-open'));
+        if (section.classList.contains('is-open')) fitStatusLeads(section);
+      });
     });
-    document.querySelector('.collapse-all')?.addEventListener('click', () => {
-      document.querySelectorAll('button.expand').forEach((button) => setOpen(button, false));
+    document.querySelector('.expand-sections')?.addEventListener('click', () => {
+      document.querySelectorAll('.view-section').forEach((section) => setSectionOpen(section, true));
+      fitStatusLeads(document);
+    });
+    document.querySelector('.collapse-sections')?.addEventListener('click', () => {
+      document.querySelectorAll('.view-section').forEach((section) => setSectionOpen(section, false));
     });
     const dialog = document.getElementById('shared-dialog');
     const dialogTitle = document.getElementById('shared-title');
@@ -413,10 +791,11 @@ const REPORT_SCRIPT = `
       if (!dialog || !dialogTitle || !dialogBody) return;
       const people = (listData.resources && listData.resources[key]) || [];
       dialogTitle.textContent = 'Resources — ' + label;
+      dialogBody.className = '';
       dialogBody.replaceChildren();
       const table = document.createElement('table');
       table.className = 'project-people';
-      table.innerHTML = '<thead><tr><th>Name</th><th class="num">Utilization</th></tr></thead>';
+      table.innerHTML = '<thead><tr><th>Name</th><th>Job title</th><th class="num">Utilization</th></tr></thead>';
       const tbody = document.createElement('tbody');
       for (const person of people) {
         const row = document.createElement('tr');
@@ -428,22 +807,74 @@ const REPORT_SCRIPT = `
           type.textContent = ' · ' + person.department;
           nameCell.append(type);
         }
+        const titleCell = document.createElement('td');
+        titleCell.textContent = person.job_title || '';
         const utilizationCell = document.createElement('td');
         utilizationCell.className = 'num';
         utilizationCell.textContent = person.utilization_percent + '%';
-        row.append(nameCell, utilizationCell);
+        row.append(nameCell, titleCell, utilizationCell);
         tbody.append(row);
       }
       if (!people.length) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 2;
+        cell.colSpan = 3;
         cell.textContent = 'No resources.';
         row.append(cell);
         tbody.append(row);
       }
       table.append(tbody);
       dialogBody.append(table);
+      dialog.hidden = false;
+    }
+    function openStatus(key) {
+      if (!dialog || !dialogTitle || !dialogBody) return;
+      const item = (listData.statuses && listData.statuses[key]) || null;
+      if (!item) return;
+      dialogTitle.textContent = 'Status — ' + (item.name || '');
+      dialogBody.className = 'status-dialog';
+      dialogBody.replaceChildren();
+      const lead = document.createElement('div');
+      lead.className = 'status-dialog-lead';
+      lead.innerHTML = item.lead || '';
+      dialogBody.append(lead);
+      const restHtml = item.rest || '';
+      if (restHtml.trim()) {
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'status-details';
+        toggle.setAttribute('aria-expanded', 'false');
+        const icon = document.createElement('span');
+        icon.className = 'play';
+        icon.setAttribute('aria-hidden', 'true');
+        const label = document.createElement('span');
+        label.textContent = 'Show details';
+        toggle.append(icon, label);
+        const rest = document.createElement('div');
+        rest.className = 'status-dialog-rest';
+        rest.hidden = true;
+        rest.innerHTML = restHtml;
+        toggle.addEventListener('click', () => {
+          const open = rest.hidden;
+          rest.hidden = !open;
+          toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+          label.textContent = open ? 'Hide details' : 'Show details';
+        });
+        dialogBody.append(toggle, rest);
+      }
+      dialog.hidden = false;
+    }
+    function openDescription(key) {
+      if (!dialog || !dialogTitle || !dialogBody) return;
+      const item = (listData.descriptions && listData.descriptions[key]) || null;
+      if (!item) return;
+      dialogTitle.textContent = 'Description — ' + (item.name || '');
+      dialogBody.className = 'status-dialog';
+      dialogBody.replaceChildren();
+      const body = document.createElement('div');
+      body.className = 'status-dialog-lead';
+      body.textContent = item.text || '';
+      dialogBody.append(body);
       dialog.hidden = false;
     }
     document.body.addEventListener('click', (event) => {
@@ -453,12 +884,42 @@ const REPORT_SCRIPT = `
         openResources(button.dataset.key, button.dataset.label || '');
         return;
       }
+      const statusButton = event.target.closest && event.target.closest('.status-more-wrap');
+      if (statusButton) {
+        event.preventDefault();
+        const statusKey = statusButton.querySelector('.status-more')?.dataset.statusKey;
+        if (statusKey) openStatus(statusKey);
+        return;
+      }
+      const descButton = event.target.closest && event.target.closest('.desc-more-wrap');
+      if (descButton) {
+        event.preventDefault();
+        const descKey = descButton.querySelector('.desc-more')?.dataset.descKey;
+        if (descKey) openDescription(descKey);
+        return;
+      }
       if (!dialog || dialog.hidden) return;
+      if (event.target.closest('.status-details')) return;
       if (event.target.closest('.shared-close') || event.target === dialog) dialog.hidden = true;
     });
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && dialog && !dialog.hidden) dialog.hidden = true;
     });
+    function restoreReportText() {
+      document.querySelectorAll('.status-copy').forEach((copy) => {
+        if (copy.dataset.sourceHtml == null) return;
+        const lead = copy.closest('.status-lead');
+        const more = lead && lead.querySelector('.status-more-wrap');
+        if (more) more.remove();
+        copy.innerHTML = copy.dataset.sourceHtml;
+        if (more && lead) lead.append(more);
+      });
+    }
+    fitStatusLeads(document);
+    window.addEventListener('resize', () => fitStatusLeads(document));
+    window.addEventListener('beforeprint', restoreReportText);
+    window.addEventListener('afterprint', () => fitStatusLeads(document));
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitStatusLeads(document));
 `;
 
 function escapeHtml(value) {
@@ -674,6 +1135,20 @@ function resourceKey(id) {
   return `project-${id}`;
 }
 
+function statusKey(id) {
+  return `status-${id}`;
+}
+
+function splitStatus(text) {
+  const normalized = String(text).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const lines = normalized.split('\n');
+  const splitAt = lines.findIndex((line) => line.trim() === '');
+  if (splitAt === -1) return { lead: normalized.trim(), rest: '' };
+  const lead = lines.slice(0, splitAt).join('\n').trim();
+  const rest = lines.slice(splitAt + 1).join('\n').replace(/^\n+/, '').trim();
+  return { lead, rest };
+}
+
 function resourceRecords(people) {
   return (people || []).map((person) => {
     const row = {
@@ -682,6 +1157,7 @@ function resourceRecords(people) {
       utilization_percent: Number(person.utilization_percent) || 0,
     };
     if (person.department_name) row.department = person.department_name;
+    if (person.designation_name) row.job_title = person.designation_name;
     return row;
   });
 }
@@ -692,7 +1168,21 @@ function resourceCell(people, key, label) {
   return `<button type="button" class="count-btn" data-kind="resources" data-key="${escapeHtml(key)}" data-label="${escapeHtml(label)}">${rows.length}</button>`;
 }
 
-function statusCell(project) {
+function statusMarkup(value) {
+  const formatted = splitReportHtml(value);
+  if (formatted && formatted.lead !== undefined) {
+    return {
+      lead: formatted.lead,
+      rest: formatted.rest,
+      blocks: /<(?:p|div|ul|ol|li)\b/i.test(formatted.lead),
+    };
+  }
+  const plain = formatted && formatted.plain !== undefined ? formatted.plain : value;
+  const { lead, rest } = splitStatus(plain);
+  return { lead: textBlock(lead), rest: rest ? textBlock(rest) : '', blocks: false };
+}
+
+function statusCell(project, statuses) {
   if (!project.reports_with_pmo) {
     return {
       className: 'st st-not-pmo',
@@ -700,12 +1190,19 @@ function statusCell(project) {
     };
   }
   if (!project.status_text) return { className: 'st', html: '' };
+  const parts = statusMarkup(project.status_text);
+  if (!parts.lead && !parts.rest) return { className: 'st', html: '' };
   const flag = project.flag_label ? `<p class="work-risk-mark">${escapeHtml(project.flag_label)}</p>` : '';
   const note = project.stale ? '<p class="status-week-note">No update for this week</p>' : '';
   const className = project.stale ? 'st st-stale' : 'st st-reported';
+  const key = statusKey(project.id);
+  if (statuses) statuses[key] = { name: project.name || '', lead: parts.lead, rest: parts.rest };
+  const restHtml = parts.rest ? `<div class="status-rest">${parts.rest}</div>` : '';
+  const more = `<span class="status-more-wrap"><button type="button" class="status-more" data-status-key="${escapeHtml(key)}" title="View complete status" aria-label="View complete status">...</button></span>`;
+  const copyClass = parts.blocks ? 'status-copy status-copy--blocks' : 'status-copy';
   return {
     className,
-    html: `<div class="status-stack">${flag}<div class="status-main">${textBlock(project.status_text)}</div>${note}</div>`,
+    html: `<div class="status-stack">${flag}<div class="status-lead" data-has-rest="${parts.rest ? 'true' : 'false'}"><div class="${copyClass}">${parts.lead}</div>${more}</div>${restHtml}${note}</div>`,
   };
 }
 
@@ -731,42 +1228,109 @@ export function projectViewIndex(groups) {
   return byProject;
 }
 
-function viewLabels(project, currentViewId, knownViews) {
+function otherViews(project, currentViewId, knownViews) {
   const source = knownViews?.get(project.id) || project.views || [];
   const current = Number(currentViewId);
-  const others = source.filter((item) => Number(item.id) !== current);
-  if (!others.length) return '';
-  const chips = others.map((item) => {
-    const tone = TONES[Math.abs(Number(item.id) || 0) % TONES.length];
-    return `<span class="tag ${tone}">${escapeHtml(item.name)}</span>`;
-  }).join('');
-  return `<span class="view-labels">${chips}</span>`;
+  return source.filter((item) => Number(item.id) !== current);
 }
 
-function projectRows(project, resources, currentViewId, knownViews) {
+function viewRank(viewOrder, projects, currentViewId, knownViews) {
+  const rank = new Map();
+  (viewOrder || []).forEach((id, index) => rank.set(Number(id), index));
+  let next = rank.size;
+  for (const project of projects) {
+    for (const item of otherViews(project, currentViewId, knownViews)) {
+      const id = Number(item.id);
+      if (!rank.has(id)) rank.set(id, next++);
+    }
+  }
+  return rank;
+}
+
+function compareSections(left, right, rank) {
+  const length = Math.min(left.ids.length, right.ids.length);
+  for (let index = 0; index < length; index += 1) {
+    const diff = (rank.get(left.ids[index]) ?? 0) - (rank.get(right.ids[index]) ?? 0);
+    if (diff) return diff;
+  }
+  return left.ids.length - right.ids.length;
+}
+
+function reportSections(projects, currentViewId, knownViews, viewOrder) {
+  const buckets = new Map();
+  for (const project of projects) {
+    const others = otherViews(project, currentViewId, knownViews);
+    const ids = others.map((item) => Number(item.id));
+    const key = ids.join(',');
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        ids,
+        label: others.map((item) => item.name).join('/'),
+        projects: [],
+      };
+      buckets.set(key, bucket);
+    }
+    bucket.projects.push(project);
+  }
+  const rank = viewRank(viewOrder, projects, currentViewId, knownViews);
+  return [...buckets.values()].sort((left, right) => compareSections(left, right, rank));
+}
+
+const FAMILY_HEAD = `<thead>
+          <tr>
+            <th>Project</th>
+            <th>Description</th>
+            <th>Engineering resources</th>
+            <th>State</th>
+            <th>Status</th>
+          </tr>
+        </thead>`;
+
+function familyTable(rows) {
+  return `<table class="family">
+        ${FAMILY_HEAD}
+        <tbody>
+          ${rows}
+        </tbody>
+      </table>`;
+}
+
+function descriptionKey(kind, id) {
+  return `description-${kind}-${id}`;
+}
+
+function descriptionCell(text, key, name, descriptions) {
+  const value = text && String(text).trim();
+  if (!value) return 'Not available.';
+  if (descriptions) descriptions[key] = { name: name || '', text: value };
+  const { lead, rest } = splitStatus(value);
+  const preview = lead || value;
+  const more = `<span class="desc-more-wrap"><button type="button" class="desc-more" data-desc-key="${escapeHtml(key)}" title="See complete description" aria-label="See complete description">...</button></span>`;
+  return `<div class="desc-lead" data-has-rest="${rest ? 'true' : 'false'}"><span class="desc-copy">${textBlock(preview)}</span>${more}</div>`;
+}
+
+function projectRows(project, resources, statuses, descriptions) {
   const subs = project.sub_projects || [];
   const expand = subs.length
     ? `<button type="button" class="expand" aria-expanded="false" aria-label="Show ${subs.length} sub-projects"><span class="chevron" aria-hidden="true">▶</span> ${subs.length === 1 ? '1 sub-project' : `${subs.length} sub-projects`}</button>`
     : '';
-  const parentStatus = statusCell(project);
+  const parentStatus = statusCell(project, statuses);
   const parentKey = resourceKey(project.id);
   resources[parentKey] = resourceRecords(project.resources);
   const parent = `<tr data-project="${project.id}">
-        <td>${escapeHtml(project.name)}${viewLabels(project, currentViewId, knownViews)}${expand}</td>
-        <td>${project.description && String(project.description).trim() ? textBlock(project.description) : 'Not available.'}</td>
+        <td>${escapeHtml(project.name)}${expand}</td>
+        <td>${descriptionCell(project.description, descriptionKey('project', project.id), project.name, descriptions)}</td>
         <td class="res">${resourceCell(project.resources, parentKey, project.name)}</td>
         <td class="state">${escapeHtml(project.status_label || project.status || '')}</td>
         <td class="${parentStatus.className}">${parentStatus.html}</td>
       </tr>`;
   const children = subs.map((sub) => {
-    const subStatus = statusCell(sub);
-    const subKey = resourceKey(sub.id);
-    const subLabel = `${project.name} / ${sub.name}`;
-    resources[subKey] = resourceRecords(sub.resources);
+    const subStatus = statusCell(sub, statuses);
     return `<tr class="sub" data-parent="${project.id}">
         <td class="sub-name">${escapeHtml(sub.name)}</td>
-        <td>${sub.description && String(sub.description).trim() ? textBlock(sub.description) : 'Not available.'}</td>
-        <td class="res">${resourceCell(sub.resources, subKey, subLabel)}</td>
+        <td>${descriptionCell(sub.description, descriptionKey('sub', sub.id), sub.name, descriptions)}</td>
+        <td class="res"></td>
         <td class="state">${escapeHtml(sub.status_label || sub.status || '')}</td>
         <td class="${subStatus.className}">${subStatus.html}</td>
       </tr>`;
@@ -774,17 +1338,31 @@ function projectRows(project, resources, currentViewId, knownViews) {
   return parent + children;
 }
 
-export function buildViewReportHtml(view, generatedAt = new Date(), knownViews = null) {
+export function buildViewReportHtml(view, generatedAt = new Date(), knownViews = null, viewOrder = null) {
   const title = `Project report — ${view.name}`;
   const stamp = `Generated by the PM Tool AI reporting engine. ${escapeHtml(formatReportStamp(generatedAt))}.`;
   const projects = view.projects || [];
   const resources = {};
-  const rows = projects.map((project) => projectRows(project, resources, view.id, knownViews)).join('');
-  const resourceData = JSON.stringify({ resources }).replace(/</g, '\\u003c');
-  const hasSubs = projects.some((project) => (project.sub_projects || []).length > 0);
-  const toggle = hasSubs
-    ? `<div class="sub-toggle"><button type="button" class="expand-all">Expand all sub-projects</button><button type="button" class="collapse-all">Collapse all sub-projects</button></div>`
+  const statuses = {};
+  const descriptions = {};
+  const sections = reportSections(projects, view.id, knownViews, viewOrder);
+  const labeled = sections.some((section) => section.label);
+  const tables = projects.length
+    ? sections.map((section) => {
+      const rows = section.projects.map((project) => projectRows(project, resources, statuses, descriptions)).join('');
+      const table = familyTable(rows);
+      if (!section.label) return table;
+      return `<section class="view-section is-open">
+        <h2><button type="button" class="section-toggle" aria-expanded="true"><span class="chevron" aria-hidden="true">▼</span> ${escapeHtml(section.label)}</button></h2>
+        ${table}
+      </section>`;
+    }).join('\n      ')
+    : familyTable('<tr><td colspan="5">No projects match this view.</td></tr>');
+  const resourceData = JSON.stringify({ resources, statuses, descriptions }).replace(/</g, '\\u003c');
+  const sectionToggle = labeled
+    ? '<button type="button" class="expand-sections">Expand all sections</button><button type="button" class="collapse-sections">Collapse all sections</button>'
     : '';
+  const toggle = sectionToggle ? `<div class="sub-toggle">${sectionToggle}</div>` : '';
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -807,20 +1385,7 @@ export function buildViewReportHtml(view, generatedAt = new Date(), knownViews =
         <div class="kpi teal"><b>${(view.engineers || []).length}</b><span>Engineering resources (de-duplicated)</span></div>
       </div>
       ${toggle}
-      <table class="family">
-        <thead>
-          <tr>
-            <th>Project</th>
-            <th>Description</th>
-            <th>Engineering resources</th>
-            <th>State</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows || '<tr><td colspan="5">No projects match this view.</td></tr>'}
-        </tbody>
-      </table>
+      ${tables}
       <p class="disclaimer">${escapeHtml(DISCLAIMER)}</p>
     </div>
   </div>
@@ -849,7 +1414,7 @@ export function portfolioFiles(portfolio, generatedAt = new Date()) {
     for (const view of group.views || []) {
       files.push({
         name: filenames.get(view.id),
-        html: buildViewReportHtml(view, generatedAt, knownViews),
+        html: buildViewReportHtml(view, generatedAt, knownViews, orderedViews(groups).map((item) => item.id)),
       });
     }
   }

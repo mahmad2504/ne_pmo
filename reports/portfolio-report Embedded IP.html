@@ -94,28 +94,122 @@
     table.family td.st.st-not-pmo { background: #fff4d6; color: #7a4e00; font-weight: 600; box-shadow: inset 4px 0 0 #b45309; }
     table.family td.st.st-reported { background: #f0fdf4; color: #3f6b4e; font-weight: 600; box-shadow: inset 4px 0 0 #86efac; }
     table.family td.st.st-stale { background: #fef2f2; color: #9f1239; font-weight: 600; box-shadow: inset 4px 0 0 #fca5a5; }
-    .status-stack { display: flex; flex-direction: column; }
-    .status-main { white-space: pre-wrap; }
+    .status-stack { display: flex; flex-direction: column; background: inherit; }
+    .status-lead {
+      line-height: 1.45;
+      max-height: calc(1.45em * 4);
+      overflow: hidden;
+      background: inherit;
+    }
+    .status-lead.is-open { max-height: none; overflow: visible; }
+    .status-copy { display: inline; font-weight: 400; white-space: pre-wrap; }
+    .status-copy--blocks { display: block; white-space: normal; }
+    .status-rest { display: none; font-weight: 400; white-space: normal; }
+    .status-copy p,
+    .status-copy div,
+    .status-rest p,
+    .status-rest div,
+    .status-dialog-lead p,
+    .status-dialog-lead div,
+    .status-dialog-rest p,
+    .status-dialog-rest div { margin: 0; }
+    .status-copy ul,
+    .status-copy ol,
+    .status-rest ul,
+    .status-rest ol,
+    .status-dialog-lead ul,
+    .status-dialog-lead ol,
+    .status-dialog-rest ul,
+    .status-dialog-rest ol { margin: 0.35em 0; padding-inline-start: 1.25em; }
+    .status-copy ul,
+    .status-rest ul,
+    .status-dialog-lead ul,
+    .status-dialog-rest ul { list-style: disc; }
+    .status-copy ol,
+    .status-rest ol,
+    .status-dialog-lead ol,
+    .status-dialog-rest ol { list-style: decimal; }
+    .status-copy li,
+    .status-rest li,
+    .status-dialog-lead li,
+    .status-dialog-rest li { display: list-item; }
+    .status-copy strong,
+    .status-copy b,
+    .status-rest strong,
+    .status-rest b,
+    .status-dialog-lead strong,
+    .status-dialog-lead b,
+    .status-dialog-rest strong,
+    .status-dialog-rest b { font-weight: 700; }
+    .status-copy em,
+    .status-copy i,
+    .status-rest em,
+    .status-rest i,
+    .status-dialog-lead em,
+    .status-dialog-lead i,
+    .status-dialog-rest em,
+    .status-dialog-rest i { font-style: italic; }
+    .status-more-wrap,
+    .desc-more-wrap { display: none; }
+    .status-lead.is-linked .status-more-wrap,
+    .desc-lead.is-overflow .desc-more-wrap { display: inline; }
+    .more-tail { white-space: nowrap; }
+    .report-clip { display: none !important; }
+    button.status-more,
+    button.desc-more {
+      border: 0;
+      padding: 0;
+      background: none;
+      color: #1d4ed8;
+      font: inherit;
+      font-style: normal;
+      font-weight: 600;
+      line-height: inherit;
+      vertical-align: baseline;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .desc-lead {
+      line-height: 1.45;
+      max-height: calc(1.45em * 4);
+      overflow: hidden;
+    }
+    .desc-lead.is-open { max-height: none; overflow: visible; }
+    .desc-copy { white-space: pre-wrap; }
     .status-week-note { margin: 8px 0 0; font-size: 12px; font-weight: 400; }
     .work-risk-mark { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+    .view-section > h2 {
+      margin: 28px 0 12px;
+      padding: 0;
+      border-left: 5px solid var(--navy-2);
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--navy-2);
+    }
+    button.section-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      margin: 0;
+      padding: 8px 0 8px 12px;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      text-align: left;
+      cursor: pointer;
+    }
+    button.section-toggle .chevron { font-size: 12px; line-height: 1; }
+    .view-section:not(.is-open) > table { display: none; }
     tbody tr:nth-child(even) { background: var(--wash); }
     tbody tr:not(.sub) td:first-child { font-weight: 600; }
-    .view-labels { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
-    .tag {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-    .tag.sw { background: #ccfbf1; color: #115e59; }
-    .tag.dv { background: #e0e7ff; color: #3730a3; }
-    .tag.ai { background: #e0f2fe; color: #075985; }
-    .tag.na { background: #dcfce7; color: #166534; }
     tr.sub { display: none; }
     tr.sub.is-open { display: table-row; }
-    button.expand, button.expand-all, button.collapse-all {
+    button.expand, button.expand-sections, button.collapse-sections {
       background: transparent;
       color: var(--navy-2);
       border: 0;
@@ -189,8 +283,43 @@
     }
     table.project-people tbody tr td:first-child { font-size: 15px; font-weight: 600; }
     table.project-people .shared-person-type { color: var(--muted); font-size: 12px; font-weight: 500; }
+    .status-dialog {
+      padding: 22px 24px 28px;
+      color: var(--ink);
+      font-size: 15px;
+      font-weight: 400;
+      line-height: 1.55;
+    }
+    .status-dialog-lead,
+    .status-dialog-rest { white-space: pre-wrap; }
+    .status-dialog-rest { margin-top: 14px; }
+    button.status-details {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 16px;
+      padding: 7px 12px 7px 10px;
+      border: 1px solid #222;
+      background: #fff;
+      color: var(--navy);
+      font: inherit;
+      font-weight: 700;
+      line-height: 1.2;
+      cursor: pointer;
+    }
+    button.status-details .play {
+      width: 0;
+      height: 0;
+      border-style: solid;
+      border-width: 5px 0 5px 9px;
+      border-color: transparent transparent transparent #1d4ed8;
+    }
+    button.status-details[aria-expanded="true"] .play {
+      border-width: 9px 5px 0 5px;
+      border-color: #1d4ed8 transparent transparent transparent;
+    }
     .sub-toggle { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
-    button.expand-all, button.collapse-all { border: 1px solid var(--navy-2); padding: 6px 12px; color: var(--navy); font-size: 13px; }
+    button.expand-sections, button.collapse-sections { border: 1px solid var(--navy-2); padding: 6px 12px; color: var(--navy); font-size: 13px; }
     .sub-name { padding-left: 22px; color: var(--muted); font-weight: 400; }
     @media (max-width: 720px) {
       .page { margin: 0; border: 0; }
@@ -201,9 +330,15 @@
     @media print {
       body { background: #fff; }
       .page { margin: 0; border: 0; max-width: none; }
-      button.print, .sub-toggle, button.expand, .shared-backdrop { display: none; }
+      button.print, .sub-toggle, button.expand, .shared-backdrop, .status-more-wrap, .desc-more-wrap { display: none !important; }
+      .report-clip { display: revert !important; }
       tr.sub { display: table-row; }
-      .page > header, th, .kpi, td.st, .tag { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .status-lead, .status-lead.is-overflow, .desc-lead, .desc-lead.is-overflow { max-height: none; overflow: visible; }
+      .status-rest { display: block; margin-top: 0.8em; }
+      .view-section:not(.is-open) > table { display: table; }
+      button.section-toggle .chevron { display: none; }
+      button.section-toggle { cursor: default; }
+      .page > header, .view-section > h2, th, .kpi, td.st { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
     }
 </style>
 </head>
@@ -213,15 +348,17 @@
       <button class="print" type="button" onclick="window.print()">Print</button>
       <p>PM Tool · Management briefing</p>
       <h1>Project report — Embedded IP</h1>
-      <p class="sub">Generated by the PM Tool AI reporting engine. 11 Dec 2026, 12:38. Week 50.</p>
+      <p class="sub">Generated by the PM Tool AI reporting engine. 11 Dec 2026, 20:50. Week 50.</p>
     </header>
     <div class="body">
       <div class="kpis">
         <div class="kpi"><b>3</b><span>Projects currently tracked</span></div>
         <div class="kpi teal"><b>4</b><span>Engineering resources (de-duplicated)</span></div>
       </div>
-      
-      <table class="family">
+      <div class="sub-toggle"><button type="button" class="expand-sections">Expand all sections</button><button type="button" class="collapse-sections">Collapse all sections</button></div>
+      <section class="view-section is-open">
+        <h2><button type="button" class="section-toggle" aria-expanded="true"><span class="chevron" aria-hidden="true">▼</span> Altera/Hardware/DV</button></h2>
+        <table class="family">
         <thead>
           <tr>
             <th>Project</th>
@@ -233,26 +370,71 @@
         </thead>
         <tbody>
           <tr data-project="57">
-        <td>I2C Slave-to-Avalon-MM Bridge IP<span class="view-labels"><span class="tag sw">Altera</span><span class="tag ai">DV</span></span></td>
-        <td>SPI Avalon MM Bridge Design Verification</td>
-        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-57" data-label="I2C Slave-to-Avalon-MM Bridge IP">1</button></td>
+        <td>Peripheral IPs DV<button type="button" class="expand" aria-expanded="false" aria-label="Show 7 sub-projects"><span class="chevron" aria-hidden="true">▶</span> 7 sub-projects</button></td>
+        <td><div class="desc-lead"><span class="desc-copy">SPI Avalon MM Bridge Design Verification</span><span class="desc-more-wrap"><button type="button" class="desc-more" data-desc-key="description-project-57" title="See complete description" aria-label="See complete description">...</button></span></div></td>
+        <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-57" data-label="Peripheral IPs DV">1</button></td>
         <td class="state">In Progress</td>
-        <td class="st st-stale"><div class="status-stack"><div class="status-main">Summary:<br>For the Avalon I2C (Master) IP, the queries have been resolved. The verification environment is UVM. The test plan is currently being revised, and the IP specifications are under review. The test plan review is scheduled for Monday.<br>No testing or hierarchy setup is planned for December; the focus will remain on test plan preparation.<br><br>Engineering Status:<br>In progress: Writing test plan for Avalon I2C (Master) IP.<br>Planned: Prepare test plans for 2–3 IPs by the end of December.<br><br>Verification Plan for January:<br>-Priority-based task is transitioning completed IPs:<br>SPI Slave-to-Avalon-MM Master Bridge IP<br>I2C Slave-to-Avalon-MM Master Bridge IP<br>(These completed IPs need to be transitioned from Agilex to KM and Badger devices. This involves updating device names, creating and submitting PRs to P4, and activating the IPs in weekly SQA regression.)<br>-Begin verification of the IPs whose test plans are ready by January.</div><p class="status-week-note">No update for this week</p></div></td>
+        <td class="st"></td>
+      </tr><tr class="sub" data-parent="57">
+        <td class="sub-name">Avalon I2C Master IP</td>
+        <td>Not available.</td>
+        <td class="res"></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="true"><div class="status-copy">The test plan for the Avalon I2C Master IP has been completed and reviewed.</div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-119" title="View complete status" aria-label="View complete status">...</button></span></div><div class="status-rest">Planned: Execution of Avalon I2C Master IP test plan (EIP-1330, EIP-1331, EIP-1332, EIP-1333, EIP-1334)<br><br></div></div></td>
+      </tr><tr class="sub" data-parent="57">
+        <td class="sub-name">I2C Slave-to-Avalon-MM Master Bridge IP</td>
+        <td>Not available.</td>
+        <td class="res"></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="false"><div class="status-copy">DV of I2C Slave-to-Avalon-MM Master Bridge IP is completed.</div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-118" title="View complete status" aria-label="View complete status">...</button></span></div></div></td>
+      </tr><tr class="sub" data-parent="57">
+        <td class="sub-name">I3C Controller IP</td>
+        <td>Not available.</td>
+        <td class="res"></td>
+        <td class="state">In Progress</td>
+        <td class="st"></td>
+      </tr><tr class="sub" data-parent="57">
+        <td class="sub-name">Interrupt Latency Counter IP</td>
+        <td>Not available.</td>
+        <td class="res"></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="false"><div class="status-copy">Preparing the test plan for the Interrupt Latency Counter IP, testing planned through the ITF framework.</div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-120" title="View complete status" aria-label="View complete status">...</button></span></div></div></td>
+      </tr><tr class="sub" data-parent="57">
+        <td class="sub-name">Interval Timer IP</td>
+        <td>Not available.</td>
+        <td class="res"></td>
+        <td class="state">In Progress</td>
+        <td class="st"></td>
+      </tr><tr class="sub" data-parent="57">
+        <td class="sub-name">On-Chip Memory II IP</td>
+        <td>Not available.</td>
+        <td class="res"></td>
+        <td class="state">In Progress</td>
+        <td class="st"></td>
+      </tr><tr class="sub" data-parent="57">
+        <td class="sub-name">SPI Slave to Avalon Master Bridge IP</td>
+        <td>Not available.</td>
+        <td class="res"></td>
+        <td class="state">In Progress</td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="false"><div class="status-copy">DV of SPI Slave-to-Avalon-MM Master Bridge IP is completed.</div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-125" title="View complete status" aria-label="View complete status">...</button></span></div></div></td>
       </tr><tr data-project="58">
-        <td>PR IP DV<span class="view-labels"><span class="tag dv">Hardware</span><span class="tag ai">DV</span></span></td>
+        <td>PR IP DV</td>
         <td>Not available.</td>
         <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-58" data-label="PR IP DV">3</button></td>
         <td class="state">In Progress</td>
-        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary:<br>RTL Drop 0.2 has been received, and issues identified in the drop have been reported. Environment setup is in progress.<br><br>Engineering Status<br>Abdul Kareem:<br>In Progress:<br>-Quartus compilation is failing due to a Path Not Found error. IP files generated during the build are failing at the Avatar ip-vlogen phase due to stale interface pin declarations in the data buffer. (EIP-2874)<br>-Adding new sequences and test cases to the verification environment in parallel.<br><br>Hifza and Daniyal:<br>Primarily involved in reviewing the changes and discussing the verification methodology with Abdul Kareem.</div></div></td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="true"><div class="status-copy status-copy--blocks"><p><strong>Summary:</strong></p><p>RTL Drop 0.2 has been received, and issues identified in the drop have been reported. Environment setup is in progress.</p></div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-58" title="View complete status" aria-label="View complete status">...</button></span></div><div class="status-rest"><p><strong>Engineering Status </strong></p><p><strong>Abdul Kareem:</strong></p><p><strong>In Progress:</strong></p><p><strong>-</strong>Quartus compilation is failing due to a Path Not Found error. IP files generated during the build are failing at the Avatar ip-vlogen phase due to stale interface pin declarations in the data buffer. (EIP-2874)<br>-Adding new sequences and test cases to the verification environment in parallel.</p><p> </p><p><strong>Hifza and Daniyal:</strong></p><p>Primarily involved in reviewing the changes and discussing the verification methodology with Abdul Kareem.</p><p> </p></div></div></td>
       </tr><tr data-project="59">
-        <td>SEU IP DV<span class="view-labels"><span class="tag dv">Hardware</span><span class="tag ai">DV</span></span></td>
+        <td>SEU IP DV</td>
         <td>Not available.</td>
         <td class="res"><button type="button" class="count-btn" data-kind="resources" data-key="project-59" data-label="SEU IP DV">1</button></td>
         <td class="state">In Progress</td>
-        <td class="st st-reported"><div class="status-stack"><div class="status-main">Summary:<br><br>Team is currently working with 0.2 drop which has been provided (which does not have P4 merged). Based on this drop, the dummy RTL has been created and the testing environment has been set up accordingly. SEU IP design has been delayed by four weeks. Subsequent tasks and the project schedule will be adjusted accordingly.<br><br>Engineering Status:<br>Completed:<br>-Scoreboard is created for the on chip mode.<br>-SMH lookup reference model has been developed.<br><br>In Progress:<br><br>End-to-end SEU flow testing is pending and will be performed once the servers are up.</div></div></td>
+        <td class="st st-reported"><div class="status-stack"><div class="status-lead" data-has-rest="true"><div class="status-copy status-copy--blocks"><p><strong>Summary:</strong><br>
+Team is currently working with 0.2 drop which has been provided (which does not have P4 merged). Based on this drop, the dummy RTL has been created and the testing environment has been set up accordingly. SEU IP design has been delayed by four weeks. Subsequent tasks and the project schedule will be adjusted accordingly.</p></div><span class="status-more-wrap"><button type="button" class="status-more" data-status-key="status-59" title="View complete status" aria-label="View complete status">...</button></span></div><div class="status-rest"><p><strong>Engineering Status:</strong></p><p><strong>Completed: </strong></p><p>-Scoreboard is created for the on chip mode.</p><p>-SMH lookup reference model has been developed.</p><p> </p><p><strong>In Progress:</strong><br>
+End-to-end SEU flow testing is pending and will be performed once the servers are up.</p></div></div></td>
       </tr>
         </tbody>
       </table>
+      </section>
       <p class="disclaimer">Disclaimer. This report was produced by AI-assisted software and may contain errors. Please report any discrepancy you find.</p>
     </div>
   </div>
@@ -265,8 +447,226 @@
       <div id="shared-body"></div>
     </div>
   </div>
-  <script id="shared-data" type="application/json">{"resources":{"project-57":[{"id":141,"name":"Abeera Adnan","utilization_percent":100,"department":"Hardware"}],"project-58":[{"id":138,"name":"Abdul Kareem","utilization_percent":100,"department":"Hardware"},{"id":143,"name":"Daniyal","utilization_percent":100,"department":"Hardware"},{"id":285,"name":"Hifza Hussain","utilization_percent":50,"department":"Hardware"}],"project-59":[{"id":285,"name":"Hifza Hussain","utilization_percent":100,"department":"Hardware"}]}}</script>
+  <script id="shared-data" type="application/json">{"resources":{"project-57":[{"id":141,"name":"Abeera Adnan","utilization_percent":100,"department":"Hardware","job_title":"Junior Hardware Engineer"}],"project-58":[{"id":138,"name":"Abdul Kareem","utilization_percent":100,"department":"Hardware","job_title":"Junior Hardware Engineer"},{"id":143,"name":"Daniyal","utilization_percent":100,"department":"Hardware","job_title":"Junior Hardware Engineer"},{"id":285,"name":"Hifza Hussain","utilization_percent":50,"department":"Hardware","job_title":"Hardware Engineer"}],"project-59":[{"id":285,"name":"Hifza Hussain","utilization_percent":100,"department":"Hardware","job_title":"Hardware Engineer"}]},"statuses":{"status-119":{"name":"Avalon I2C Master IP","lead":"The test plan for the Avalon I2C Master IP has been completed and reviewed.","rest":"Planned: Execution of Avalon I2C Master IP test plan (EIP-1330, EIP-1331, EIP-1332, EIP-1333, EIP-1334)\u003cbr>\u003cbr>"},"status-118":{"name":"I2C Slave-to-Avalon-MM Master Bridge IP","lead":"DV of I2C Slave-to-Avalon-MM Master Bridge IP is completed.","rest":""},"status-120":{"name":"Interrupt Latency Counter IP","lead":"Preparing the test plan for the Interrupt Latency Counter IP, testing planned through the ITF framework.","rest":""},"status-125":{"name":"SPI Slave to Avalon Master Bridge IP","lead":"DV of SPI Slave-to-Avalon-MM Master Bridge IP is completed.","rest":""},"status-58":{"name":"PR IP DV","lead":"\u003cp>\u003cstrong>Summary:\u003c/strong>\u003c/p>\u003cp>RTL Drop 0.2 has been received, and issues identified in the drop have been reported. Environment setup is in progress.\u003c/p>","rest":"\u003cp>\u003cstrong>Engineering Status \u003c/strong>\u003c/p>\u003cp>\u003cstrong>Abdul Kareem:\u003c/strong>\u003c/p>\u003cp>\u003cstrong>In Progress:\u003c/strong>\u003c/p>\u003cp>\u003cstrong>-\u003c/strong>Quartus compilation is failing due to a Path Not Found error. IP files generated during the build are failing at the Avatar ip-vlogen phase due to stale interface pin declarations in the data buffer. (EIP-2874)\u003cbr>-Adding new sequences and test cases to the verification environment in parallel.\u003c/p>\u003cp> \u003c/p>\u003cp>\u003cstrong>Hifza and Daniyal:\u003c/strong>\u003c/p>\u003cp>Primarily involved in reviewing the changes and discussing the verification methodology with Abdul Kareem.\u003c/p>\u003cp> \u003c/p>"},"status-59":{"name":"SEU IP DV","lead":"\u003cp>\u003cstrong>Summary:\u003c/strong>\u003cbr>\nTeam is currently working with 0.2 drop which has been provided (which does not have P4 merged). Based on this drop, the dummy RTL has been created and the testing environment has been set up accordingly. SEU IP design has been delayed by four weeks. Subsequent tasks and the project schedule will be adjusted accordingly.\u003c/p>","rest":"\u003cp>\u003cstrong>Engineering Status:\u003c/strong>\u003c/p>\u003cp>\u003cstrong>Completed: \u003c/strong>\u003c/p>\u003cp>-Scoreboard is created for the on chip mode.\u003c/p>\u003cp>-SMH lookup reference model has been developed.\u003c/p>\u003cp> \u003c/p>\u003cp>\u003cstrong>In Progress:\u003c/strong>\u003cbr>\nEnd-to-end SEU flow testing is pending and will be performed once the servers are up.\u003c/p>"}},"descriptions":{"description-project-57":{"name":"Peripheral IPs DV","text":"SPI Avalon MM Bridge Design Verification"}}}</script>
   <script>
+    function statusRowVisible(el) {
+      const row = el.closest('tr');
+      if (row && row.classList.contains('sub') && !row.classList.contains('is-open')) return false;
+      const section = el.closest('.view-section');
+      if (section && !section.classList.contains('is-open')) return false;
+      return true;
+    }
+    function markClipNode(node) {
+      if (!node) return;
+      if (node.nodeType === 1) {
+        node.classList.add('report-clip');
+        return;
+      }
+      if (node.nodeType !== 3 || !node.textContent) return;
+      const span = document.createElement('span');
+      span.className = 'report-clip';
+      node.replaceWith(span);
+      span.append(node);
+    }
+    function hideAfterNode(node, root) {
+      let current = node;
+      while (current && current !== root) {
+        let sib = current.nextSibling;
+        while (sib) {
+          const next = sib.nextSibling;
+          markClipNode(sib);
+          sib = next;
+        }
+        current = current.parentNode;
+      }
+    }
+    function clipAfter(root, keep) {
+      if (keep <= 0) {
+        [...root.childNodes].forEach(markClipNode);
+        return;
+      }
+      const nodes = [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) nodes.push(node);
+      let remaining = keep;
+      let previous = null;
+      for (const textNode of nodes) {
+        const len = textNode.textContent.length;
+        if (remaining >= len) {
+          remaining -= len;
+          if (len) previous = textNode;
+          continue;
+        }
+        if (remaining === 0) {
+          if (previous) hideAfterNode(previous, root);
+          else {
+            markClipNode(textNode);
+            hideAfterNode(textNode, root);
+          }
+          return;
+        }
+        textNode.splitText(remaining);
+        hideAfterNode(textNode, root);
+        return;
+      }
+    }
+    function visibleTextNodes(root) {
+      const nodes = [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement && node.parentElement.closest('.report-clip')) continue;
+        nodes.push(node);
+      }
+      return nodes;
+    }
+    function glueTail(copy, more) {
+      const tail = document.createElement('span');
+      tail.className = 'more-tail';
+      const nodes = visibleTextNodes(copy);
+      let last = null;
+      for (const textNode of nodes) {
+        if (textNode.textContent.trim()) last = textNode;
+      }
+      if (!last) {
+        tail.append(more);
+        copy.append(tail);
+        return;
+      }
+      const original = last.textContent;
+      let end = original.length;
+      while (end > 0 && original[end - 1].trim() === '') end -= 1;
+      let splitAt = end;
+      while (splitAt > 0 && original[splitAt - 1].trim() !== '') splitAt -= 1;
+      const prefix = original.slice(0, splitAt);
+      const word = original.slice(splitAt, end);
+      last.textContent = prefix;
+      tail.append(document.createTextNode(word), document.createTextNode(' '), more);
+      if (prefix) last.after(tail);
+      else {
+        last.before(tail);
+        last.remove();
+      }
+      let extra = tail.nextSibling;
+      while (extra && extra.nodeType === 1 && extra.tagName === 'BR') {
+        extra.classList.add('report-clip');
+        extra = extra.nextSibling;
+      }
+    }
+    function fitStatusLead(el) {
+      if (!statusRowVisible(el)) return;
+      const copy = el.querySelector('.status-copy, .desc-copy');
+      const more = el.querySelector('.status-more-wrap, .desc-more-wrap');
+      if (!copy || !more) return;
+      const line = parseFloat(getComputedStyle(el).lineHeight);
+      if (!line) return;
+      if (copy.dataset.sourceHtml == null) {
+        if (copy.contains(more)) more.remove();
+        copy.dataset.sourceHtml = copy.innerHTML;
+      }
+      const hasRest = el.dataset.hasRest === 'true';
+      function restore() {
+        if (more.parentNode) more.remove();
+        copy.innerHTML = copy.dataset.sourceHtml;
+      }
+      function lineTops(root) {
+        const tops = new Set();
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          if (!node.textContent.trim()) continue;
+          if (node.parentElement && node.parentElement.closest('.report-clip')) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const rect of range.getClientRects()) {
+            if (rect.width > 0 && rect.height > 0) tops.add(Math.round(rect.top));
+          }
+        }
+        return tops;
+      }
+      function placedOk() {
+        const tail = copy.querySelector('.more-tail');
+        const button = tail && tail.querySelector('button');
+        if (button && tail) {
+          const word = [...tail.childNodes].find((item) => item.nodeType === 3 && item.textContent.trim());
+          if (word) {
+            const end = word.textContent.trimEnd().length;
+            if (end) {
+              const wordTop = () => {
+                const range = document.createRange();
+                range.setStart(word, end - 1);
+                range.setEnd(word, end);
+                return range.getBoundingClientRect().top;
+              };
+              if (Math.abs(wordTop() - button.getBoundingClientRect().top) > 2) return false;
+            }
+          }
+        }
+        return lineTops(copy).size <= 4;
+      }
+      restore();
+      const overflow = lineTops(copy).size > 4;
+      const linked = overflow || hasRest;
+      el.classList.add('is-open');
+      el.classList.toggle('is-overflow', overflow);
+      el.classList.toggle('is-linked', linked);
+      if (!linked) {
+        el.append(more);
+        return;
+      }
+      const full = (() => {
+        let text = '';
+        const walker = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) text += node.textContent;
+        return text;
+      })();
+      const total = full.length;
+      function snap(length) {
+        if (length >= total) return total;
+        let end = length;
+        const spaceAt = (index) => {
+          const ch = full[index];
+          return !ch || ch.trim() === '';
+        };
+        if (end > 0 && !spaceAt(end - 1) && !spaceAt(end)) {
+          while (end > 0 && !spaceAt(end - 1)) end -= 1;
+        }
+        while (end > 0 && spaceAt(end - 1)) end -= 1;
+        return end;
+      }
+      function apply(length) {
+        restore();
+        const keep = snap(length);
+        if (keep < total) clipAfter(copy, keep);
+        glueTail(copy, more);
+        return placedOk();
+      }
+      if (apply(total)) {
+        el.classList.toggle('is-overflow', false);
+        return;
+      }
+      el.classList.add('is-overflow', 'is-linked');
+      let lo = 0;
+      let hi = Math.max(0, total - 1);
+      let best = 0;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (apply(mid)) {
+          best = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      apply(best);
+      el.classList.add('is-open', 'is-overflow', 'is-linked');
+    }
+    function fitStatusLeads(root) {
+      const scope = root && root.querySelectorAll ? root : document;
+      scope.querySelectorAll('.status-lead, .desc-lead').forEach(fitStatusLead);
+    }
     function setOpen(button, open) {
       const row = button.closest('tr');
       const id = row && row.getAttribute('data-project');
@@ -277,15 +677,33 @@
       document.querySelectorAll('tr.sub[data-parent="' + id + '"]').forEach((sub) => {
         sub.classList.toggle('is-open', open);
       });
+      if (open && row) fitStatusLeads(row.parentElement);
     }
     document.querySelectorAll('button.expand').forEach((button) => {
       button.addEventListener('click', () => setOpen(button, button.getAttribute('aria-expanded') !== 'true'));
     });
-    document.querySelector('.expand-all')?.addEventListener('click', () => {
-      document.querySelectorAll('button.expand').forEach((button) => setOpen(button, true));
+    function setSectionOpen(section, open) {
+      section.classList.toggle('is-open', open);
+      const button = section.querySelector('.section-toggle');
+      if (!button) return;
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const chevron = button.querySelector('.chevron');
+      if (chevron) chevron.textContent = open ? '▼' : '▶';
+    }
+    document.querySelectorAll('button.section-toggle').forEach((button) => {
+      button.addEventListener('click', () => {
+        const section = button.closest('.view-section');
+        if (!section) return;
+        setSectionOpen(section, !section.classList.contains('is-open'));
+        if (section.classList.contains('is-open')) fitStatusLeads(section);
+      });
     });
-    document.querySelector('.collapse-all')?.addEventListener('click', () => {
-      document.querySelectorAll('button.expand').forEach((button) => setOpen(button, false));
+    document.querySelector('.expand-sections')?.addEventListener('click', () => {
+      document.querySelectorAll('.view-section').forEach((section) => setSectionOpen(section, true));
+      fitStatusLeads(document);
+    });
+    document.querySelector('.collapse-sections')?.addEventListener('click', () => {
+      document.querySelectorAll('.view-section').forEach((section) => setSectionOpen(section, false));
     });
     const dialog = document.getElementById('shared-dialog');
     const dialogTitle = document.getElementById('shared-title');
@@ -296,10 +714,11 @@
       if (!dialog || !dialogTitle || !dialogBody) return;
       const people = (listData.resources && listData.resources[key]) || [];
       dialogTitle.textContent = 'Resources — ' + label;
+      dialogBody.className = '';
       dialogBody.replaceChildren();
       const table = document.createElement('table');
       table.className = 'project-people';
-      table.innerHTML = '<thead><tr><th>Name</th><th class="num">Utilization</th></tr></thead>';
+      table.innerHTML = '<thead><tr><th>Name</th><th>Job title</th><th class="num">Utilization</th></tr></thead>';
       const tbody = document.createElement('tbody');
       for (const person of people) {
         const row = document.createElement('tr');
@@ -311,22 +730,74 @@
           type.textContent = ' · ' + person.department;
           nameCell.append(type);
         }
+        const titleCell = document.createElement('td');
+        titleCell.textContent = person.job_title || '';
         const utilizationCell = document.createElement('td');
         utilizationCell.className = 'num';
         utilizationCell.textContent = person.utilization_percent + '%';
-        row.append(nameCell, utilizationCell);
+        row.append(nameCell, titleCell, utilizationCell);
         tbody.append(row);
       }
       if (!people.length) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 2;
+        cell.colSpan = 3;
         cell.textContent = 'No resources.';
         row.append(cell);
         tbody.append(row);
       }
       table.append(tbody);
       dialogBody.append(table);
+      dialog.hidden = false;
+    }
+    function openStatus(key) {
+      if (!dialog || !dialogTitle || !dialogBody) return;
+      const item = (listData.statuses && listData.statuses[key]) || null;
+      if (!item) return;
+      dialogTitle.textContent = 'Status — ' + (item.name || '');
+      dialogBody.className = 'status-dialog';
+      dialogBody.replaceChildren();
+      const lead = document.createElement('div');
+      lead.className = 'status-dialog-lead';
+      lead.innerHTML = item.lead || '';
+      dialogBody.append(lead);
+      const restHtml = item.rest || '';
+      if (restHtml.trim()) {
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'status-details';
+        toggle.setAttribute('aria-expanded', 'false');
+        const icon = document.createElement('span');
+        icon.className = 'play';
+        icon.setAttribute('aria-hidden', 'true');
+        const label = document.createElement('span');
+        label.textContent = 'Show details';
+        toggle.append(icon, label);
+        const rest = document.createElement('div');
+        rest.className = 'status-dialog-rest';
+        rest.hidden = true;
+        rest.innerHTML = restHtml;
+        toggle.addEventListener('click', () => {
+          const open = rest.hidden;
+          rest.hidden = !open;
+          toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+          label.textContent = open ? 'Hide details' : 'Show details';
+        });
+        dialogBody.append(toggle, rest);
+      }
+      dialog.hidden = false;
+    }
+    function openDescription(key) {
+      if (!dialog || !dialogTitle || !dialogBody) return;
+      const item = (listData.descriptions && listData.descriptions[key]) || null;
+      if (!item) return;
+      dialogTitle.textContent = 'Description — ' + (item.name || '');
+      dialogBody.className = 'status-dialog';
+      dialogBody.replaceChildren();
+      const body = document.createElement('div');
+      body.className = 'status-dialog-lead';
+      body.textContent = item.text || '';
+      dialogBody.append(body);
       dialog.hidden = false;
     }
     document.body.addEventListener('click', (event) => {
@@ -336,12 +807,42 @@
         openResources(button.dataset.key, button.dataset.label || '');
         return;
       }
+      const statusButton = event.target.closest && event.target.closest('.status-more-wrap');
+      if (statusButton) {
+        event.preventDefault();
+        const statusKey = statusButton.querySelector('.status-more')?.dataset.statusKey;
+        if (statusKey) openStatus(statusKey);
+        return;
+      }
+      const descButton = event.target.closest && event.target.closest('.desc-more-wrap');
+      if (descButton) {
+        event.preventDefault();
+        const descKey = descButton.querySelector('.desc-more')?.dataset.descKey;
+        if (descKey) openDescription(descKey);
+        return;
+      }
       if (!dialog || dialog.hidden) return;
+      if (event.target.closest('.status-details')) return;
       if (event.target.closest('.shared-close') || event.target === dialog) dialog.hidden = true;
     });
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && dialog && !dialog.hidden) dialog.hidden = true;
     });
+    function restoreReportText() {
+      document.querySelectorAll('.status-copy, .desc-copy').forEach((copy) => {
+        if (copy.dataset.sourceHtml == null) return;
+        const lead = copy.closest('.status-lead, .desc-lead');
+        const more = lead && lead.querySelector('.status-more-wrap, .desc-more-wrap');
+        if (more) more.remove();
+        copy.innerHTML = copy.dataset.sourceHtml;
+        if (more && lead) lead.append(more);
+      });
+    }
+    fitStatusLeads(document);
+    window.addEventListener('resize', () => fitStatusLeads(document));
+    window.addEventListener('beforeprint', restoreReportText);
+    window.addEventListener('afterprint', () => fitStatusLeads(document));
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitStatusLeads(document));
 </script>
 </body>
 </html>

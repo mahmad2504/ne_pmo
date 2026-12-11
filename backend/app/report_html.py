@@ -5,6 +5,7 @@ from html import escape
 from html.parser import HTMLParser
 
 _ALLOWED = {"p", "div", "br", "strong", "b", "em", "i", "ul", "ol", "li"}
+_COLOR_TAGS = {"p", "div", "li", "strong", "b", "em", "i"}
 _DROP = {"script", "style"}
 _FONT_COLORS = {"#dc2626", "#ea580c", "#16a34a", "#2563eb", "#7c3aed"}
 _COLOR_DECL = re.compile(r"(?:^|;)\s*color\s*:\s*([^;]+)", re.IGNORECASE)
@@ -38,12 +39,8 @@ def _normalize_color(raw):
     return color if color in _FONT_COLORS else None
 
 
-def _font_color(tag, attrs):
+def _style_color(attrs):
     mapping = {key.lower(): value or "" for key, value in attrs}
-    if tag == "font":
-        return _normalize_color(mapping.get("color"))
-    if tag != "span":
-        return None
     style = mapping.get("style") or ""
     if _UNSAFE_STYLE.search(style):
         return None
@@ -51,6 +48,15 @@ def _font_color(tag, attrs):
     if not declared:
         return None
     return _normalize_color(declared[-1])
+
+
+def _font_color(tag, attrs):
+    mapping = {key.lower(): value or "" for key, value in attrs}
+    if tag == "font":
+        return _normalize_color(mapping.get("color"))
+    if tag == "span":
+        return _style_color(attrs)
+    return None
 
 
 class _ReportHtml(HTMLParser):
@@ -61,6 +67,7 @@ class _ReportHtml(HTMLParser):
         self.used_tag = False
         self._drop = 0
         self._colors: list[bool] = []
+        self._tag_colors: list[bool] = []
 
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
@@ -81,6 +88,11 @@ class _ReportHtml(HTMLParser):
         if tag in _ALLOWED:
             self.used_tag = True
             self.parts.append(f"<{tag}>")
+            if tag in _COLOR_TAGS:
+                color = _style_color(attrs)
+                self._tag_colors.append(color is not None)
+                if color:
+                    self.parts.append(f'<span style="color:{color}">')
 
     def handle_endtag(self, tag):
         tag = tag.lower()
@@ -95,6 +107,8 @@ class _ReportHtml(HTMLParser):
             return
         if tag == "br" or tag not in _ALLOWED:
             return
+        if tag in _COLOR_TAGS and self._tag_colors and self._tag_colors.pop():
+            self.parts.append("</span>")
         self.parts.append(f"</{tag}>")
 
     def handle_data(self, data):
