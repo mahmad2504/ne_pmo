@@ -1,5 +1,20 @@
 import { authHeader } from './keycloak.js';
 
+function filenameFrom(response, fallback) {
+  const header = response.headers.get('Content-Disposition') || '';
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1].trim());
+    } catch {
+      return fallback;
+    }
+  }
+  const quoted = /filename="([^"]+)"/.exec(header);
+  if (quoted) return quoted[1];
+  return fallback;
+}
+
 function messageFrom(payload) {
   const detail = payload?.detail;
   if (typeof detail === 'string' && detail.trim()) return detail;
@@ -26,7 +41,7 @@ async function api(path, options = {}) {
     ...options.headers,
   };
   const response = await fetch(path, { ...options, headers, cache: 'no-store' });
-  if (options.responseType === 'blob') {
+  if (options.responseType === 'blob' || options.responseType === 'file') {
     if (!response.ok) {
       const text = await response.text();
       let payload = null;
@@ -39,7 +54,11 @@ async function api(path, options = {}) {
       }
       throw new Error(messageFrom(payload) || `Request failed (${response.status})`);
     }
-    return response.blob();
+    const blob = await response.blob();
+    if (options.responseType === 'file') {
+      return { blob, filename: filenameFrom(response, options.fallbackName || 'download') };
+    }
+    return blob;
   }
   if (response.status === 204) return null;
   const text = await response.text();
@@ -191,6 +210,27 @@ export const listProjectRoles = () => api('/api/project-roles');
 export const listLocations = () => api('/api/locations');
 export const listLifecycle = () => api('/api/lifecycle');
 export const portfolioReport = () => api('/api/portfolio-report');
+export async function downloadBackup() {
+  const { blob, filename } = await api('/api/backup', {
+    responseType: 'file',
+    fallbackName: 'ne-pmo-data.tar.gz',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export function importBackup(file) {
+  const form = new FormData();
+  form.append('file', file);
+  return api('/api/backup', { method: 'POST', body: form });
+}
+
 export const resourceReport = ({ resigned = false } = {}) => {
   const query = new URLSearchParams();
   if (resigned) query.set('resigned', 'true');

@@ -1,0 +1,422 @@
+"""Export and import a restorable tar.gz of the workspace, images, and Keycloak."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import threading
+import time
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path, PurePosixPath
+
+from sqlalchemy.engine.url import make_url
+
+from app.database import database_url, dispose_engine, resume_connections, suspend_connections
+from app.errors import AppError
+from app.report_images import images_root
+
+FORMAT = "ne-pmo-backup"
+VERSION = 1
+MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
+MAX_MEMBER_BYTES = 4 * 1024 * 1024 * 1024
+_ROOT_FILES = {"manifest.json", "pm.dump", "keycloak.dump"}
+_LOCK = threading.Lock()
+_DB_NAME = re.compile(r"\A[A-Za-z_][A-Za-z0-9_]*\Z")
+
+SUCCESS = (
+    "Backup imported. Restart Keycloak so the restored accounts take effect, "
+    "then sign in again: docker compose restart keycloak"
+)
+KEYCLOAK_BUSY = (
+    "The workspace was restored, but Keycloak was still connected. "
+    "Run docker compose stop keycloak, import again, then docker compose start keycloak."
+)
+
+
+def postgres_settings() -> dict:
+    url = database_url()
+    if not url.startswith("postgresql"):
+        raise AppError(400, "Backup needs Postgres.")
+    parsed = make_url(url)
+    app_db = parsed.database or ""
+    keycloak_db = os.environ.get("POSTGRES_DB", "keycloak")
+    for name in (app_db, keycloak_db):
+        if _DB_NAME.fullmatch(name) is None:
+            raise AppError(500, "Database name is not valid.")
+    if app_db == keycloak_db:
+        raise AppError(500, "The workspace and Keycloak must use different databases.")
+    if not parsed.username:
+        raise AppError(500, "Database login is missing.")
+    return {
+        "host": parsed.host or "localhost",
+        "port": int(parsed.port or 5432),
+        "user": parsed.username,
+        "password": parsed.password or "",
+        "app_db": app_db,
+        "keycloak_db": keycloak_db,
+    }
+
+
+def archive_name(when: datetime | None = None) -> str:
+    moment = when or datetime.now().astimezone()
+    return f"ne-pmo-data-{moment.strftime('%Y%m%d-%H%M%S')}.tar.gz"
+
+
+def export_archive() -> tuple[Path, Callable[[], None]]:
+    settings = postgres_settings()
+    if not _LOCK.acquire(blocking=False):
+        raise AppError(409, "A backup is already running.")
+    work = Path(tempfile.mkdtemp(prefix="ne-pmo-export-"))
+    try:
+        when = datetime.now().astimezone()
+        _write_manifest(work / "manifest.json", when)
+        _dump(settings, settings["app_db"], work / "pm.dump")
+        _dump(settings, settings["keycloak_db"], work / "keycloak.dump")
+        _copy_tree(images_root(), work / "report-images")
+        archive = work / archive_name(when)
+        with tarfile.open(archive, "w:gz") as tar:
+            for name in ("manifest.json", "pm.dump", "keycloak.dump", "report-images"):
+                tar.add(work / name, arcname=name, recursive=True)
+    except Exception:
+        shutil.rmtree(work, ignore_errors=True)
+        _LOCK.release()
+        raise
+
+    def finish() -> None:
+        shutil.rmtree(work, ignore_errors=True)
+        _LOCK.release()
+
+    return archive, finish
+
+
+def spool_upload(source) -> Path:
+    handle = tempfile.NamedTemporaryFile(prefix="ne-pmo-upload-", suffix=".tar.gz", delete=False)
+    path = Path(handle.name)
+    total = 0
+    try:
+        while True:
+            chunk = source.read(1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_UPLOAD_BYTES:
+                raise AppError(413, "Backup file must be 1 GB or smaller.")
+            handle.write(chunk)
+    except Exception:
+        handle.close()
+        path.unlink(missing_ok=True)
+        raise
+    handle.close()
+    return path
+
+
+def import_archive(upload: Path) -> str:
+    settings = postgres_settings()
+    if not _LOCK.acquire(blocking=False):
+        raise AppError(409, "A backup is already running.")
+    extracted: Path | None = None
+    try:
+        extracted = validate_archive(upload)
+        suspend_connections()
+        try:
+            _restore_database(
+                settings,
+                settings["app_db"],
+                extracted / "pm.dump",
+                AppError(500, "Could not restore the workspace. Try the import again."),
+            )
+            replace_report_images(extracted)
+            _restore_database(
+                settings,
+                settings["keycloak_db"],
+                extracted / "keycloak.dump",
+                AppError(409, KEYCLOAK_BUSY),
+            )
+        finally:
+            resume_connections()
+    finally:
+        if extracted is not None:
+            shutil.rmtree(extracted, ignore_errors=True)
+        _LOCK.release()
+    return SUCCESS
+
+
+def validate_archive(archive: Path) -> Path:
+    dest = Path(tempfile.mkdtemp(prefix="ne-pmo-backup-"))
+    try:
+        _extract(archive, dest)
+        _read_manifest(dest)
+        return dest
+    except Exception:
+        shutil.rmtree(dest, ignore_errors=True)
+        raise
+
+
+def _parts(name: str) -> list[str]:
+    raw = name.replace("\\", "/")
+    return [part for part in PurePosixPath(raw).parts if part not in {"", "."}]
+
+
+def member_allowed(name: str) -> bool:
+    raw = name.replace("\\", "/")
+    if not raw or raw.startswith("/"):
+        return False
+    parts = _parts(name)
+    if not parts or any(part == ".." for part in parts):
+        return False
+    top = parts[0]
+    if top in _ROOT_FILES:
+        return len(parts) == 1
+    return top == "report-images"
+
+
+def destination_for(dest: Path, relative: Path) -> Path:
+    if relative.is_absolute() or ".." in relative.parts:
+        raise AppError(400, "Backup archive is not valid.")
+    root = dest.resolve()
+    target = (root / relative).resolve()
+    if not target.is_relative_to(root):
+        raise AppError(400, "Backup archive is not valid.")
+    return target
+
+
+def replace_report_images(extracted: Path) -> None:
+    """Stage the archive images first. The live folder changes only after that copy works."""
+    incoming = extracted / "report-images"
+    if not incoming.is_dir():
+        raise AppError(400, "Backup archive is not valid.")
+    root = images_root()
+    staged = Path(tempfile.mkdtemp(prefix="ne-pmo-images-"))
+    try:
+        _copy_tree(incoming, staged)
+    except Exception:
+        shutil.rmtree(staged, ignore_errors=True)
+        raise
+    previous = Path(tempfile.mkdtemp(prefix="ne-pmo-images-prev-"))
+    try:
+        if any(root.iterdir()):
+            _copy_tree(root, previous)
+        _clear_children(root)
+        try:
+            _copy_tree(staged, root)
+        except Exception:
+            _clear_children(root)
+            if any(previous.iterdir()):
+                _copy_tree(previous, root)
+            raise
+    finally:
+        shutil.rmtree(staged, ignore_errors=True)
+        shutil.rmtree(previous, ignore_errors=True)
+
+
+def _write_manifest(path: Path, when: datetime) -> None:
+    payload = {
+        "format": FORMAT,
+        "version": VERSION,
+        "created_at": when.isoformat(timespec="seconds"),
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+
+def _read_manifest(dest: Path) -> dict:
+    path = dest / "manifest.json"
+    if not path.is_file():
+        raise AppError(400, "Backup archive is missing a manifest.")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise AppError(400, "Backup archive is missing a manifest.") from exc
+    if not isinstance(data, dict) or data.get("format") != FORMAT or data.get("version") != VERSION:
+        raise AppError(400, "This file is not an NE PM backup.")
+    for name in ("pm.dump", "keycloak.dump"):
+        if not (dest / name).is_file():
+            raise AppError(400, "Backup archive is not valid.")
+    if not (dest / "report-images").is_dir():
+        raise AppError(400, "Backup archive is not valid.")
+    root = dest.resolve()
+    for item in dest.rglob("*"):
+        if not item.resolve().is_relative_to(root):
+            raise AppError(400, "Backup archive is not valid.")
+    return data
+
+
+def _extract(archive: Path, dest: Path) -> None:
+    try:
+        with tarfile.open(archive, "r:gz") as tar:
+            members = _safe_members(tar)
+            if hasattr(tarfile, "data_filter"):
+                tar.extractall(dest, members=members, filter="data")
+            else:
+                tar.extractall(dest, members=members)
+    except tarfile.TarError as exc:
+        raise AppError(400, "Backup archive is not valid.") from exc
+
+
+def _safe_members(tar: tarfile.TarFile) -> list[tarfile.TarInfo]:
+    members: list[tarfile.TarInfo] = []
+    total = 0
+    for member in tar.getmembers():
+        if not member_allowed(member.name):
+            raise AppError(400, "Backup archive is not valid.")
+        if member.issym() or member.islnk() or member.isdev() or member.isfifo():
+            raise AppError(400, "Backup archive is not valid.")
+        top = _parts(member.name)[0]
+        if top in _ROOT_FILES and not member.isfile():
+            raise AppError(400, "Backup archive is not valid.")
+        if member.size < 0 or member.size > MAX_MEMBER_BYTES:
+            raise AppError(400, "Backup archive is not valid.")
+        total += member.size
+        if total > MAX_MEMBER_BYTES:
+            raise AppError(400, "Backup archive is not valid.")
+        members.append(member)
+    return members
+
+
+def _copy_tree(src: Path, dest: Path) -> None:
+    if not src.is_dir():
+        raise AppError(400, "Backup archive is not valid.")
+    dest.mkdir(parents=True, exist_ok=True)
+    for path in src.rglob("*"):
+        if path.is_symlink():
+            raise AppError(400, "Backup archive is not valid.")
+        relative = path.relative_to(src)
+        target = destination_for(dest, relative)
+        if path.is_dir():
+            target.mkdir(parents=True, exist_ok=True)
+        elif path.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+        else:
+            raise AppError(400, "Backup archive is not valid.")
+
+
+def _clear_children(root: Path) -> None:
+    for child in list(root.iterdir()):
+        if child.is_symlink() or not child.is_dir():
+            child.unlink()
+        else:
+            shutil.rmtree(child)
+
+
+def _pg_env(password: str) -> dict[str, str]:
+    env = os.environ.copy()
+    if password:
+        env["PGPASSWORD"] = password
+    return env
+
+
+def _run(args: list[str], env: dict[str, str]) -> None:
+    try:
+        completed = subprocess.run(args, check=False, capture_output=True, env=env)
+    except FileNotFoundError as exc:
+        raise AppError(500, "Postgres client tools are not installed.") from exc
+    if completed.returncode != 0:
+        raise AppError(500, _tool_message(completed.stderr))
+
+
+def _tool_message(stderr: bytes) -> str:
+    text = stderr.decode("utf-8", errors="replace").strip()
+    if not text:
+        return "Could not copy the database."
+    for line in text.splitlines():
+        if "ERROR:" in line and "password" not in line.lower():
+            return line.strip()[:300]
+    line = text.splitlines()[-1]
+    if "password" in line.lower():
+        return "Could not copy the database."
+    return line[:300]
+
+
+def _dump(settings: dict, dbname: str, dest: Path) -> None:
+    _run(
+        [
+            "pg_dump",
+            "-h",
+            settings["host"],
+            "-p",
+            str(settings["port"]),
+            "-U",
+            settings["user"],
+            "-d",
+            dbname,
+            "-Fc",
+            "--no-owner",
+            "--no-acl",
+            "-f",
+            str(dest),
+        ],
+        _pg_env(settings["password"]),
+    )
+
+
+def _restore_database(settings: dict, dbname: str, dump: Path, failure: AppError) -> None:
+    try:
+        dispose_engine()
+        _recreate(settings, dbname)
+        _restore_dump(settings, dbname, dump)
+    except Exception as exc:
+        raise failure from exc
+
+
+def _restore_dump(settings: dict, dbname: str, dump: Path) -> None:
+    _run(
+        [
+            "pg_restore",
+            "-h",
+            settings["host"],
+            "-p",
+            str(settings["port"]),
+            "-U",
+            settings["user"],
+            "-d",
+            dbname,
+            "--no-owner",
+            "--no-acl",
+            "--exit-on-error",
+            str(dump),
+        ],
+        _pg_env(settings["password"]),
+    )
+
+
+def _connect(settings: dict, dbname: str):
+    import psycopg
+
+    return psycopg.connect(
+        host=settings["host"],
+        port=settings["port"],
+        user=settings["user"],
+        password=settings["password"],
+        dbname=dbname,
+        autocommit=True,
+        connect_timeout=10,
+    )
+
+
+def _recreate(settings: dict, dbname: str) -> None:
+    import psycopg
+    from psycopg import sql
+
+    last: Exception | None = None
+    for _attempt in range(20):
+        conn = _connect(settings, "postgres")
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                    "WHERE datname = %s AND pid <> pg_backend_pid()",
+                    (dbname,),
+                )
+                cur.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(dbname)))
+                cur.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(dbname)))
+            return
+        except psycopg.errors.ObjectInUse as exc:
+            last = exc
+            time.sleep(0.25)
+        finally:
+            conn.close()
+    raise RuntimeError(f"Could not recreate {dbname}") from last

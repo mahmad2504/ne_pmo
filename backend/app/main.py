@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app.database import init_db
 from app.errors import AppError
 from app.routers import (
+    backup,
     catalog,
     companies,
     departments,
@@ -75,6 +76,7 @@ def health():
     return {"status": "ok"}
 
 
+app.include_router(backup.router)
 app.include_router(resources.router)
 app.include_router(resources.report_router)
 app.include_router(projects.router)

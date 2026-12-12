@@ -5,10 +5,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.errors import AppError
 from app.models import Base
 
 _engine: Engine | None = None
 _session_factory: sessionmaker[Session] | None = None
+_suspended = False
 
 
 def database_url() -> str:
@@ -21,8 +23,32 @@ def _enable_sqlite_fk(dbapi_connection, _connection_record) -> None:
     cursor.close()
 
 
+def dispose_engine() -> None:
+    global _engine, _session_factory
+    engine = _engine
+    _engine = None
+    _session_factory = None
+    if engine is not None:
+        engine.dispose()
+
+
+def suspend_connections() -> None:
+    """Drop the pool and refuse new ones until import finishes."""
+    global _suspended
+    _suspended = True
+    dispose_engine()
+
+
+def resume_connections() -> None:
+    global _suspended
+    _suspended = False
+    dispose_engine()
+
+
 def get_engine() -> Engine:
     global _engine, _session_factory
+    if _suspended:
+        raise AppError(503, "A backup import is running.")
     if _engine is None:
         url = database_url()
         connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}

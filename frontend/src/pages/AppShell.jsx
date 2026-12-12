@@ -3,6 +3,7 @@ import {
   Archive,
   Briefcase,
   Building2,
+  DatabaseBackup,
   FolderKanban,
   LogOut,
   Network,
@@ -10,6 +11,7 @@ import {
   UserMinus,
   Users,
 } from 'lucide-react';
+import BackupDialog from './BackupDialog.jsx';
 import { createViewSet, deleteViewSet, updateProjectGroup, updateViewSet } from '../api.js';
 import { logout } from '../keycloak.js';
 import ThemeToggle from '../components/ThemeToggle.jsx';
@@ -310,6 +312,7 @@ export default function AppShell({
 }) {
   const label = displayName(session);
   const role = session.roles.includes('admin') ? 'admin' : 'user';
+  const [backupOpen, setBackupOpen] = useState(false);
 
   return (
     <div className="app">
@@ -357,6 +360,12 @@ export default function AppShell({
               <Badge variant="secondary" className={`sidebar__role role role-${role}`}>{role}</Badge>
             </span>
           </div>
+          {canEdit ? (
+            <Button type="button" variant="outline" className="sidebar__logout" onClick={() => setBackupOpen(true)}>
+              <DatabaseBackup />
+              Backup
+            </Button>
+          ) : null}
           <ThemeToggle className="theme-toggle" />
           <Button type="button" variant="outline" className="sidebar__logout" onClick={() => logout()}>
             <LogOut />
@@ -365,6 +374,7 @@ export default function AppShell({
         </div>
       </aside>
       <div className="main">{children}</div>
+      {backupOpen ? <BackupDialog onClose={() => setBackupOpen(false)} /> : null}
     </div>
   );
 }
