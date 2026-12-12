@@ -52,8 +52,12 @@ services:
       KEYCLOAK_AUDIENCE: backend-api
       KEYCLOAK_AUTHORIZED_PARTY: react-app
       REPORT_IMAGES_DIR: /app/data/report-images
+      HOST_DATA_DIR: /host-data
+      BACKUP_PROJECT: ne_pmo
     volumes:
       - ./data/report-images:/app/data/report-images
+      - ./data:/host-data
+      - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "8001:8000"
     depends_on:

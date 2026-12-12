@@ -1,14 +1,17 @@
 """Export and import a restorable tar.gz of the workspace, images, and Keycloak."""
 
+import http.client
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import tarfile
 import tempfile
 import threading
 import time
+import urllib.parse
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path, PurePosixPath
@@ -21,8 +24,6 @@ from app.report_images import images_root
 
 FORMAT = "ne-pmo-backup"
 VERSION = 1
-MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
-MAX_MEMBER_BYTES = 4 * 1024 * 1024 * 1024
 _ROOT_FILES = {"manifest.json", "pm.dump", "keycloak.dump"}
 _LOCK = threading.Lock()
 _DB_NAME = re.compile(r"\A[A-Za-z_][A-Za-z0-9_]*\Z")
@@ -31,6 +32,7 @@ SUCCESS = (
     "Backup imported. Restart Keycloak so the restored accounts take effect, "
     "then sign in again: docker compose restart keycloak"
 )
+COPY_SUCCESS = "Backup imported from the data folder. Sign in again."
 KEYCLOAK_BUSY = (
     "The workspace was restored, but Keycloak was still connected. "
     "Run docker compose stop keycloak, import again, then docker compose start keycloak."
@@ -96,15 +98,11 @@ def export_archive() -> tuple[Path, Callable[[], None]]:
 def spool_upload(source) -> Path:
     handle = tempfile.NamedTemporaryFile(prefix="ne-pmo-upload-", suffix=".tar.gz", delete=False)
     path = Path(handle.name)
-    total = 0
     try:
         while True:
             chunk = source.read(1024 * 1024)
             if not chunk:
                 break
-            total += len(chunk)
-            if total > MAX_UPLOAD_BYTES:
-                raise AppError(413, "Backup file must be 1 GB or smaller.")
             handle.write(chunk)
     except Exception:
         handle.close()
@@ -116,10 +114,13 @@ def spool_upload(source) -> Path:
 
 def import_archive(upload: Path) -> str:
     settings = postgres_settings()
+    kind = archive_kind(upload)
     if not _LOCK.acquire(blocking=False):
         raise AppError(409, "A backup is already running.")
     extracted: Path | None = None
     try:
+        if kind == "copy":
+            return _import_data_copy(upload, settings)
         extracted = validate_archive(upload)
         suspend_connections()
         try:
@@ -143,6 +144,101 @@ def import_archive(upload: Path) -> str:
             shutil.rmtree(extracted, ignore_errors=True)
         _LOCK.release()
     return SUCCESS
+
+
+def archive_kind(archive: Path) -> str:
+    try:
+        with tarfile.open(archive, "r:gz") as tar:
+            members = tar.getmembers()
+    except tarfile.TarError as exc:
+        raise AppError(400, "Backup archive is not valid.") from exc
+    if not members:
+        raise AppError(400, "Backup archive is not valid.")
+    names = [member.name for member in members]
+    if "manifest.json" in names and all(member_allowed(name) for name in names):
+        return "dump"
+    if _is_data_copy(members):
+        return "copy"
+    raise AppError(400, "Backup archive is not valid.")
+
+
+def _is_data_copy(members: list[tarfile.TarInfo]) -> bool:
+    saw_version = False
+    saw_images = False
+    for member in members:
+        if member.issym() or member.islnk() or member.isdev() or member.isfifo():
+            return False
+        parts = _parts(member.name)
+        if not parts or any(part == ".." for part in parts):
+            return False
+        if parts == ["data"]:
+            if not member.isdir():
+                return False
+            continue
+        if len(parts) < 2 or parts[0] != "data" or parts[1] not in {"postgres", "report-images"}:
+            return False
+        if parts == ["data", "postgres", "PG_VERSION"] and member.isfile():
+            saw_version = True
+        if parts[1] == "report-images":
+            saw_images = True
+    return saw_version and saw_images
+
+
+def _import_data_copy(upload: Path, settings: dict) -> str:
+    host = os.environ.get("HOST_DATA_DIR", "")
+    if not host:
+        raise AppError(
+            400,
+            "This file is a copy of the data folder. Mount that folder before importing it.",
+        )
+    live = Path(host) / "postgres"
+    if not live.is_dir():
+        raise AppError(500, "The data folder is not mounted.")
+    if not Path(os.environ.get("DOCKER_SOCK", "/var/run/docker.sock")).exists():
+        raise AppError(
+            400,
+            "This file is a copy of the data folder. The running database has to be stopped before it can be replaced.",
+        )
+    extracted = _extract_copy(upload)
+    previous: Path | None = None
+    try:
+        staged = extracted / "data" / "postgres"
+        images = extracted / "data" / "report-images"
+        if not (staged / "PG_VERSION").is_file() or not images.is_dir():
+            raise AppError(400, "Backup archive is not valid.")
+        shim = extracted / "shim"
+        shim.mkdir()
+        shutil.move(images, shim / "report-images")
+        suspend_connections()
+        try:
+            _service("keycloak", "stop")
+            _service("postgres", "stop")
+            try:
+                previous = _swap_postgres(staged, live)
+                try:
+                    _service("postgres", "start")
+                    _wait_for_postgres(settings)
+                except Exception:
+                    _service_quiet("postgres", "stop")
+                    if previous is not None:
+                        _restore_postgres(previous, live)
+                        shutil.rmtree(previous, ignore_errors=True)
+                        previous = None
+                    _service_quiet("postgres", "start")
+                    raise
+                replace_report_images(shim)
+                _service("keycloak", "start")
+            except Exception:
+                _service_quiet("postgres", "start")
+                _service_quiet("keycloak", "start")
+                raise
+        finally:
+            resume_connections()
+    finally:
+        if previous is not None:
+            shutil.rmtree(previous, ignore_errors=True)
+        shutil.rmtree(extracted, ignore_errors=True)
+    return COPY_SUCCESS
 
 
 def validate_archive(archive: Path) -> Path:
@@ -244,6 +340,140 @@ def _read_manifest(dest: Path) -> dict:
     return data
 
 
+def _copy_member_allowed(member: tarfile.TarInfo) -> bool:
+    if member.issym() or member.islnk() or member.isdev() or member.isfifo():
+        return False
+    parts = _parts(member.name)
+    if not parts or any(part == ".." for part in parts):
+        return False
+    if parts == ["data"]:
+        return member.isdir()
+    return len(parts) >= 2 and parts[0] == "data" and parts[1] in {"postgres", "report-images"}
+
+
+def _extract_copy(archive: Path) -> Path:
+    dest = Path(tempfile.mkdtemp(prefix="ne-pmo-copy-"))
+    try:
+        with tarfile.open(archive, "r:gz") as tar:
+            members = tar.getmembers()
+            if not _is_data_copy(members):
+                raise AppError(400, "Backup archive is not valid.")
+            chosen = [member for member in members if _copy_member_allowed(member)]
+            if hasattr(tarfile, "data_filter"):
+                tar.extractall(dest, members=chosen, filter="data")
+            else:
+                tar.extractall(dest, members=chosen)
+        return dest
+    except tarfile.TarError as exc:
+        shutil.rmtree(dest, ignore_errors=True)
+        raise AppError(400, "Backup archive is not valid.") from exc
+    except Exception:
+        shutil.rmtree(dest, ignore_errors=True)
+        raise
+
+
+def _swap_postgres(staged: Path, live: Path) -> Path:
+    previous = Path(tempfile.mkdtemp(prefix="ne-pmo-pg-prev-"))
+    try:
+        if any(live.iterdir()):
+            _copy_tree(live, previous)
+        _clear_children(live)
+        try:
+            _copy_tree(staged, live)
+        except Exception:
+            _clear_children(live)
+            if any(previous.iterdir()):
+                _copy_tree(previous, live)
+            raise
+        pid = live / "postmaster.pid"
+        if pid.is_file():
+            pid.unlink()
+        return previous
+    except Exception:
+        shutil.rmtree(previous, ignore_errors=True)
+        raise
+
+
+def _restore_postgres(previous: Path, live: Path) -> None:
+    _clear_children(live)
+    if any(previous.iterdir()):
+        _copy_tree(previous, live)
+
+
+def _wait_for_postgres(settings: dict) -> None:
+    for _attempt in range(60):
+        completed = subprocess.run(
+            ["pg_isready", "-h", settings["host"], "-p", str(settings["port"])],
+            check=False,
+            capture_output=True,
+        )
+        if completed.returncode == 0:
+            return
+        time.sleep(1)
+    raise AppError(500, "The database did not start after import. The previous data was put back.")
+
+
+class _UnixConnection(http.client.HTTPConnection):
+    def __init__(self, socket_path: str, timeout: float):
+        super().__init__("localhost", timeout=timeout)
+        self._socket_path = socket_path
+
+    def connect(self) -> None:
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(self._socket_path)
+
+
+def _docker(method: str, path: str, timeout: float = 40) -> tuple[int, bytes]:
+    sock_path = os.environ.get("DOCKER_SOCK", "/var/run/docker.sock")
+    conn = _UnixConnection(sock_path, timeout)
+    try:
+        conn.request(method, path)
+        response = conn.getresponse()
+        return response.status, response.read()
+    finally:
+        conn.close()
+
+
+def _container_id(service: str) -> str:
+    project = os.environ.get("BACKUP_PROJECT", "ne_pmo")
+    filters = json.dumps(
+        {
+            "label": [
+                f"com.docker.compose.project={project}",
+                f"com.docker.compose.service={service}",
+            ]
+        }
+    )
+    status, body = _docker("GET", "/v1.41/containers/json?all=1&filters=" + urllib.parse.quote(filters))
+    if status != 200:
+        raise AppError(500, f"Could not find the {service} service.")
+    try:
+        rows = json.loads(body)
+    except json.JSONDecodeError as exc:
+        raise AppError(500, f"Could not find the {service} service.") from exc
+    if not rows or not rows[0].get("Id"):
+        raise AppError(500, f"Could not find the {service} service.")
+    return str(rows[0]["Id"])
+
+
+def _service(service: str, action: str) -> None:
+    cid = _container_id(service)
+    if action == "stop":
+        status, _body = _docker("POST", f"/v1.41/containers/{cid}/stop?t=25", timeout=45)
+    else:
+        status, _body = _docker("POST", f"/v1.41/containers/{cid}/start", timeout=30)
+    if status not in {200, 204, 304}:
+        raise AppError(500, f"Could not {action} {service}.")
+
+
+def _service_quiet(service: str, action: str) -> None:
+    try:
+        _service(service, action)
+    except Exception:
+        return
+
+
 def _extract(archive: Path, dest: Path) -> None:
     try:
         with tarfile.open(archive, "r:gz") as tar:
@@ -258,7 +488,6 @@ def _extract(archive: Path, dest: Path) -> None:
 
 def _safe_members(tar: tarfile.TarFile) -> list[tarfile.TarInfo]:
     members: list[tarfile.TarInfo] = []
-    total = 0
     for member in tar.getmembers():
         if not member_allowed(member.name):
             raise AppError(400, "Backup archive is not valid.")
@@ -267,10 +496,7 @@ def _safe_members(tar: tarfile.TarFile) -> list[tarfile.TarInfo]:
         top = _parts(member.name)[0]
         if top in _ROOT_FILES and not member.isfile():
             raise AppError(400, "Backup archive is not valid.")
-        if member.size < 0 or member.size > MAX_MEMBER_BYTES:
-            raise AppError(400, "Backup archive is not valid.")
-        total += member.size
-        if total > MAX_MEMBER_BYTES:
+        if member.size < 0:
             raise AppError(400, "Backup archive is not valid.")
         members.append(member)
     return members

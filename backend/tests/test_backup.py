@@ -6,7 +6,14 @@ from pathlib import Path
 import pytest
 
 from app.errors import AppError
-from app.services.backup import destination_for, replace_report_images, validate_archive
+from app.services.backup import (
+    archive_kind,
+    destination_for,
+    import_archive,
+    replace_report_images,
+    spool_upload,
+    validate_archive,
+)
 
 
 def _add_bytes(tar: tarfile.TarFile, name: str, data: bytes) -> None:
@@ -31,6 +38,57 @@ def write_backup(path: Path, manifest: dict | None, *, traversal: str | None = N
         _add_bytes(tar, "report-images/shot.png", b"png")
         if traversal:
             _add_bytes(tar, traversal, b"nope")
+
+
+def write_data_copy(path: Path, *, extra: str | None = None) -> None:
+    with tarfile.open(path, "w:gz") as tar:
+        _add_dir(tar, "data")
+        _add_dir(tar, "data/postgres")
+        _add_bytes(tar, "data/postgres/PG_VERSION", b"17\n")
+        _add_dir(tar, "data/report-images")
+        _add_bytes(tar, "data/report-images/86/1.png", b"png")
+        if extra:
+            _add_bytes(tar, extra, b"nope")
+
+
+def test_archive_kind_recognizes_data_folder_copy(tmp_path):
+    archive = tmp_path / "copy.tar.gz"
+    write_data_copy(archive)
+    assert archive_kind(archive) == "copy"
+
+
+def test_archive_kind_recognizes_dump(tmp_path):
+    archive = tmp_path / "dump.tar.gz"
+    write_backup(archive, {"format": "ne-pmo-backup", "version": 1})
+    assert archive_kind(archive) == "dump"
+
+
+def test_data_copy_rejects_escape(tmp_path):
+    archive = tmp_path / "copy.tar.gz"
+    write_data_copy(archive, extra="data/postgres/../../secret")
+    with pytest.raises(AppError) as caught:
+        archive_kind(archive)
+    assert caught.value.detail == "Backup archive is not valid."
+
+
+def test_data_copy_needs_mounted_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:secret@localhost:5432/pm")
+    monkeypatch.setenv("POSTGRES_DB", "keycloak")
+    monkeypatch.delenv("HOST_DATA_DIR", raising=False)
+    archive = tmp_path / "copy.tar.gz"
+    write_data_copy(archive)
+    with pytest.raises(AppError) as caught:
+        import_archive(archive)
+    assert "data folder" in caught.value.detail
+
+
+def test_spool_upload_copies_the_whole_stream():
+    payload = b"a" * (1024 * 1024 + 32)
+    saved = spool_upload(io.BytesIO(payload))
+    try:
+        assert saved.read_bytes() == payload
+    finally:
+        saved.unlink(missing_ok=True)
 
 
 def test_reader_cannot_export_or_import(client):
