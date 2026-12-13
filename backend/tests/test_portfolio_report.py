@@ -197,8 +197,18 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
     assert nimbus_row["description"] == "Parent chip"
     assert nimbus_row["status_label"] == "In Progress"
     assert nimbus_row["views"] == [
-        {"id": altera.json()["id"], "name": "Altera", "kind": "workstream"},
-        {"id": software.json()["id"], "name": "Software", "kind": "workstream"},
+        {
+            "id": altera.json()["id"],
+            "name": "Altera",
+            "kind": "workstream",
+            "position": altera.json()["position"],
+        },
+        {
+            "id": software.json()["id"],
+            "name": "Software",
+            "kind": "workstream",
+            "position": software.json()["position"],
+        },
     ]
     assert nimbus_row["status_text"] is None
     assert nimbus_row["attachments"] == []
@@ -219,12 +229,16 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
     assert altera_view["projects"][1]["status_text"] == "Status not available. Reporting is not with PMO."
     assert altera_view["projects"][1]["attachments"] == []
     assert shipped_row["attachments"] == []
-    assert altera_view["projects"][1]["views"] == [{"id": altera.json()["id"], "name": "Altera", "kind": "workstream"}]
+    assert altera_view["projects"][1]["views"] == [
+        {"id": altera.json()["id"], "name": "Altera", "kind": "workstream", "position": altera.json()["position"]},
+    ]
 
     software_view = by_name["Software"]
     assert [project["name"] for project in software_view["projects"]] == ["Nimbus", "Radio"]
     assert software_view["projects"][0]["views"] == nimbus_row["views"]
-    assert software_view["projects"][1]["views"] == [{"id": software.json()["id"], "name": "Software", "kind": "workstream"}]
+    assert software_view["projects"][1]["views"] == [
+        {"id": software.json()["id"], "name": "Software", "kind": "workstream", "position": software.json()["position"]},
+    ]
     radio_row = software_view["projects"][1]
     assert radio_row["status_text"] == "On track"
     assert radio_row["stale"] is False

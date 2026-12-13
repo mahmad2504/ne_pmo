@@ -34,3 +34,65 @@ export function sectionFromViews(views, rank) {
   const name = headName && tailName ? `${headName}/${tailName}` : (headName || tailName);
   return { name, ids: [...head, ...tail].map((item) => item.id) };
 }
+
+function positionOf(view) {
+  const raw = view?.position;
+  if (raw == null || raw === '') return Number.MAX_SAFE_INTEGER;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER;
+}
+
+function compareSections(left, right, rank) {
+  const length = Math.min(left.ids.length, right.ids.length);
+  for (let index = 0; index < length; index += 1) {
+    const diff = (rank.get(left.ids[index]) ?? 0) - (rank.get(right.ids[index]) ?? 0);
+    if (diff) return diff;
+  }
+  return left.ids.length - right.ids.length;
+}
+
+export function rankByPosition(views) {
+  const byId = new Map();
+  for (const view of views || []) {
+    const id = Number(view?.id);
+    if (!Number.isFinite(id)) continue;
+    const existing = byId.get(id);
+    if (!existing) {
+      byId.set(id, view);
+      continue;
+    }
+    if (positionOf(existing) === Number.MAX_SAFE_INTEGER && positionOf(view) !== Number.MAX_SAFE_INTEGER) {
+      byId.set(id, { ...existing, position: view.position });
+    }
+  }
+  const ordered = [...byId.entries()].sort((left, right) => {
+    const diff = positionOf(left[1]) - positionOf(right[1]);
+    if (diff) return diff;
+    return left[0] - right[0];
+  });
+  const rank = new Map();
+  ordered.forEach(([id], index) => rank.set(id, index));
+  return rank;
+}
+
+export function groupBySection(items, viewsOf, rank) {
+  const buckets = new Map();
+  const unheaded = [];
+  for (const item of items || []) {
+    const section = sectionFromViews(viewsOf(item), rank);
+    if (!section.name) {
+      unheaded.push(item);
+      continue;
+    }
+    let bucket = buckets.get(section.name);
+    if (!bucket) {
+      bucket = { id: section.name, name: section.name, ids: section.ids, rows: [] };
+      buckets.set(section.name, bucket);
+    }
+    bucket.rows.push(item);
+  }
+  return {
+    unheaded,
+    sections: [...buckets.values()].sort((left, right) => compareSections(left, right, rank)),
+  };
+}

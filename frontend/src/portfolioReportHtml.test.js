@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { buildIndexHtml, buildViewReportHtml } from './portfolioReportHtml.js';
+
+function view(id, kind, name, position) {
+  return { id, kind, name, position };
+}
+
+function project(id, name, views) {
+  return {
+    id,
+    name,
+    description: name,
+    reports_with_pmo: true,
+    resources: [],
+    sub_projects: [],
+    views,
+  };
+}
+
+function headings(html) {
+  return [...html.matchAll(/<span class="chevron" aria-hidden="true">▼<\/span> ([^<]+)<\/button>/g)]
+    .map((match) => match[1]);
+}
+
+test('exported view sections match project view rules', () => {
+  const altera = view(1, 'company', 'Altera', 2);
+  const km = view(2, 'workstream', 'KM', 5);
+  const dv = view(3, 'workstream', 'DV', 1);
+  const labs = view(4, 'department', 'Labs', 0);
+  const hardware = view(5, 'department', 'Hardware', 4);
+  const ops = view(8, 'department', 'Ops', 3);
+  const html = buildViewReportHtml({
+    name: 'Badger',
+    project_count: 4,
+    engineers: [],
+    projects: [
+      project(11, 'Board', [hardware, altera, ops]),
+      project(10, 'Chip', [km, labs, altera, dv]),
+      project(13, 'Twin', [altera, dv, km, labs]),
+      project(12, 'Loose', [view(9, 'workstream', '   ', 9)]),
+    ],
+  }, new Date('2026-12-13T12:00:00Z'));
+
+  assert.deepEqual(headings(html), ['Altera/DV-KM', 'Altera/Ops-Hardware']);
+  const body = html.slice(html.indexOf('<body>'));
+  const looseAt = body.indexOf('>Loose<');
+  const firstSection = body.indexOf('class="view-section is-open"');
+  assert.ok(looseAt !== -1 && firstSection !== -1 && looseAt < firstSection);
+  const chipSection = html.slice(html.indexOf('Altera/DV-KM'), html.indexOf('Altera/Ops-Hardware'));
+  assert.match(chipSection, />Chip</);
+  assert.match(chipSection, />Twin</);
+  assert.equal(chipSection.includes('Labs'), false);
+  assert.equal(html.includes('expand-sections'), true);
+});
+
+test('pdf attachment links show at most 20 characters', () => {
+  const longName = 'APEX_Weekly_Jira_Report_2026-12-07_2026-12-13.pdf';
+  const shortName = 'short-notes-file.pdf';
+  const html = buildViewReportHtml({
+    name: 'PD',
+    project_count: 1,
+    engineers: [],
+    projects: [{
+      id: 85,
+      name: 'Apex',
+      description: 'Apex',
+      reports_with_pmo: true,
+      status_text: 'Report attached as pdf',
+      resources: [],
+      sub_projects: [],
+      views: [],
+      attachments: [
+        { id: 1, filename: longName, kind: 'pdf', report_id: 91, project_id: 85 },
+        { id: 2, filename: shortName, kind: 'pdf', report_id: 91, project_id: 85 },
+      ],
+    }],
+  }, new Date('2026-12-13T12:00:00Z'));
+
+  const label = `${longName.slice(0, 17)}...`;
+  assert.equal(label.length, 20);
+  assert.match(html, new RegExp(`title="${longName}"[^>]*>${label}</a>`));
+  assert.match(html, /href="attachments\/91-pdf-1-APEX_Weekly_Jira_Report_2026-12-07_2026-12-13\.pdf"/);
+  assert.match(html, new RegExp(`href="attachments/91-pdf-2-${shortName}" target="_blank">${shortName}</a>`));
+  assert.equal(html.includes(`>${longName}</a>`), false);
+});
+
+test('companies are ordered by workforce reach descending', () => {
+  const people = (count, start) => Array.from({ length: count }, (_, index) => ({ id: start + index }));
+  const html = buildIndexHtml({
+    groups: [
+      {
+        name: 'Companies',
+        views: [
+          { id: 1, name: 'Zero System', project_count: 1, engineers: people(2, 1), projects: [] },
+          { id: 2, name: 'Altera', project_count: 47, engineers: people(10, 10), projects: [] },
+          { id: 3, name: 'ARM', project_count: 3, engineers: people(5, 30), projects: [] },
+          { id: 4, name: 'Silicon Box', project_count: 1, engineers: people(1, 90), projects: [] },
+          { id: 5, name: 'Cogni Chip', project_count: 1, engineers: people(1, 91), projects: [] },
+        ],
+      },
+      {
+        name: 'No group',
+        views: [
+          { id: 6, name: 'KM', project_count: 1, engineers: people(1, 1), projects: [] },
+          { id: 7, name: 'DV', project_count: 1, engineers: people(4, 2), projects: [] },
+        ],
+      },
+    ],
+  }, new Date('2026-12-13T12:00:00Z'));
+
+  const companies = html.slice(html.indexOf('<h2>Companies</h2>'), html.indexOf('<h2>Workstreams</h2>'));
+  const companyNames = [...companies.matchAll(/<a href="[^"]+">([^<]+)<\/a>/g)].map((match) => match[1]);
+  assert.deepEqual(companyNames, ['Altera', 'ARM', 'Zero System', 'Silicon Box', 'Cogni Chip']);
+  const reaches = [...companies.matchAll(/<span class="pct">([^<]+)<\/span>/g)].map((match) => match[1]);
+  assert.deepEqual(reaches, ['52.6%', '26.3%', '10.5%', '5.3%', '5.3%']);
+  const workstreams = html.slice(html.indexOf('<h2>Workstreams</h2>'));
+  const workstreamNames = [...workstreams.matchAll(/<a class="view-link [^"]+" href="[^"]+">([^<]+)<\/a>/g)].map((match) => match[1]);
+  assert.deepEqual(workstreamNames, ['KM', 'DV']);
+});
+
+test('index places a smaller note under the Workstream heading', () => {
+  const note = 'Note: Only key workstreams of potential interest are highlighted here. For a complete overview of all workstreams, please refer to the individual team reports.';
+  const html = buildIndexHtml({
+    groups: [
+      { name: 'Companies', views: [{ id: 1, name: 'Altera', project_count: 2, engineers: [], projects: [] }] },
+      { name: 'Engineering Teams', views: [{ id: 3, name: 'Hardware', project_count: 1, engineers: [], projects: [] }] },
+      { name: 'Workstream', views: [{ id: 2, name: 'KM', project_count: 1, engineers: [], projects: [] }] },
+    ],
+  }, new Date('2026-12-13T12:00:00Z'));
+
+  const workstreams = html.slice(html.indexOf('<h2>Workstream</h2>'));
+  assert.match(workstreams, new RegExp(`<h2>Workstream</h2>\\s*<p class="heading-note">${note}</p>`));
+  assert.match(html, /p\.heading-note \{[^}]*font-size: 12px;/);
+  const before = html.slice(html.indexOf('<h2>Companies</h2>'), html.indexOf('<h2>Workstream</h2>'));
+  assert.equal(before.includes('heading-note'), false);
+});

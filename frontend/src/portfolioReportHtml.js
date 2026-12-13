@@ -1,5 +1,5 @@
 import { splitReportHtml } from './reportHtml.js';
-import { sectionFromViews } from './viewSectionName.js';
+import { groupBySection, rankByPosition } from './viewSectionName.js';
 
 const DISCLAIMER = 'Disclaimer. This report was produced by AI-assisted software and may contain errors. Please report any discrepancy you find.';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -132,6 +132,12 @@ const INDEX_STYLE = `
     }
     p.section-note {
       margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    p.heading-note {
+      margin: 0 0 14px 17px;
       color: var(--muted);
       font-size: 12px;
       line-height: 1.45;
@@ -1007,11 +1013,21 @@ function orderedViews(groups) {
   return (groups || []).flatMap((group) => group.views || []);
 }
 
+function viewsByWorkforceReach(views) {
+  return [...(views || [])].sort(
+    (a, b) => (b.engineers || []).length - (a.engineers || []).length,
+  );
+}
+
 function groupLabel(group) {
   const description = group?.description && String(group.description).trim();
   if (description) return description;
   const name = group?.name || 'Group';
   return name === 'No group' ? 'Workstreams' : name;
+}
+
+function isWorkstreamHeading(label) {
+  return /^workstreams?$/i.test(String(label || '').trim());
 }
 
 function formatIndexStamp(when = new Date()) {
@@ -1054,6 +1070,8 @@ const INDEX_NOTES = [
   'Engineers may contribute to multiple portfolios.',
 ];
 
+const WORKSTREAMS_NOTE = 'Note: Only key workstreams of potential interest are highlighted here. For a complete overview of all workstreams, please refer to the individual team reports.';
+
 export function buildIndexHtml(portfolio, generatedAt = new Date(), filenames = viewFilenames(portfolio?.groups)) {
   const stamp = escapeHtml(formatIndexStamp(generatedAt));
   const groups = portfolio?.groups || [];
@@ -1075,7 +1093,8 @@ export function buildIndexHtml(portfolio, generatedAt = new Date(), filenames = 
     const label = groupLabel(group);
     const distribution = index === 0;
     const projectTotal = (group.views || []).reduce((sum, view) => sum + Number(view.project_count || 0), 0);
-    const rows = (group.views || []).map((view) => {
+    const sectionViews = distribution ? viewsByWorkforceReach(group.views) : (group.views || []);
+    const rows = sectionViews.map((view) => {
       const color = TONES[tone % TONES.length];
       tone += 1;
       const filename = filenames.get(view.id) || portfolioReportFilename(view.name);
@@ -1097,8 +1116,11 @@ export function buildIndexHtml(portfolio, generatedAt = new Date(), filenames = 
     const totalDetail = distribution
       ? `<td class="num">${headlineEngineers ? '100%' : '0.0%'}</td>`
       : '<td></td>';
+    const headingNote = isWorkstreamHeading(label)
+      ? `<p class="heading-note">${escapeHtml(WORKSTREAMS_NOTE)}</p>\n      `
+      : '';
     return `<h2>${escapeHtml(label)}</h2>
-      <table>
+      ${headingNote}<table>
         <thead>
           <tr>
             <th>${escapeHtml(label)}</th>
@@ -1208,11 +1230,21 @@ function attachmentEntries(project) {
   }));
 }
 
+const PDF_LINK_LABEL_LIMIT = 20;
+
+function pdfLinkLabel(filename) {
+  const name = filename || 'Attachment';
+  if (name.length <= PDF_LINK_LABEL_LIMIT) return { text: name, title: '' };
+  return { text: `${name.slice(0, PDF_LINK_LABEL_LIMIT - 3)}...`, title: name };
+}
+
 function attachmentLinksHtml(files) {
   if (!files.length) return '';
-  const links = files.map((file) => (
-    `<a href="${escapeHtml(file.href)}" target="_blank">${escapeHtml(file.filename)}</a>`
-  )).join('');
+  const links = files.map((file) => {
+    const label = file.kind === 'pdf' ? pdfLinkLabel(file.filename) : { text: file.filename, title: '' };
+    const title = label.title ? ` title="${escapeHtml(label.title)}"` : '';
+    return `<a href="${escapeHtml(file.href)}"${title} target="_blank">${escapeHtml(label.text)}</a>`;
+  }).join('');
   return `<div class="status-files">${links}</div>`;
 }
 
@@ -1276,8 +1308,16 @@ export function projectViewIndex(groups) {
           ? project.views
           : [{ id: view.id, name: view.name, kind: view.kind }];
         for (const item of incoming) {
-          if (!list.some((row) => row.id === item.id)) {
-            list.push({ id: item.id, name: item.name, kind: item.kind });
+          const existing = list.find((row) => row.id === item.id);
+          if (!existing) {
+            list.push({
+              id: item.id,
+              name: item.name,
+              kind: item.kind,
+              position: item.position,
+            });
+          } else if (existing.position == null && item.position != null) {
+            existing.position = item.position;
           }
         }
       }
@@ -1290,46 +1330,11 @@ function associatedViews(project, knownViews) {
   return knownViews?.get(project.id) || project.views || [];
 }
 
-function viewRank(viewOrder, projects, knownViews) {
-  const rank = new Map();
-  (viewOrder || []).forEach((id, index) => rank.set(Number(id), index));
-  let next = rank.size;
-  for (const project of projects) {
-    for (const item of associatedViews(project, knownViews)) {
-      const id = Number(item.id);
-      if (!rank.has(id)) rank.set(id, next++);
-    }
-  }
-  return rank;
-}
-
-function compareSections(left, right, rank) {
-  const length = Math.min(left.ids.length, right.ids.length);
-  for (let index = 0; index < length; index += 1) {
-    const diff = (rank.get(left.ids[index]) ?? 0) - (rank.get(right.ids[index]) ?? 0);
-    if (diff) return diff;
-  }
-  return left.ids.length - right.ids.length;
-}
-
-function reportSections(projects, knownViews, viewOrder) {
-  const rank = viewRank(viewOrder, projects, knownViews);
-  const buckets = new Map();
-  for (const project of projects) {
-    const section = sectionFromViews(associatedViews(project, knownViews), rank);
-    const key = section.name;
-    let bucket = buckets.get(key);
-    if (!bucket) {
-      bucket = {
-        ids: section.ids,
-        label: section.name,
-        projects: [],
-      };
-      buckets.set(key, bucket);
-    }
-    bucket.projects.push(project);
-  }
-  return [...buckets.values()].sort((left, right) => compareSections(left, right, rank));
+function reportGroups(projects, knownViews) {
+  const viewsOf = (project) => associatedViews(project, knownViews);
+  const views = [];
+  for (const project of projects) views.push(...viewsOf(project));
+  return groupBySection(projects, viewsOf, rankByPosition(views));
 }
 
 const FAMILY_HEAD = `<thead>
@@ -1393,25 +1398,29 @@ function projectRows(project, resources, statuses, descriptions) {
   return parent + children;
 }
 
-export function buildViewReportHtml(view, generatedAt = new Date(), knownViews = null, viewOrder = null) {
+export function buildViewReportHtml(view, generatedAt = new Date(), knownViews = null) {
   const title = `Project report — ${view.name}`;
   const stamp = `Generated by the PM Tool AI reporting engine. ${escapeHtml(formatReportStamp(generatedAt))}.`;
   const projects = view.projects || [];
   const resources = {};
   const statuses = {};
   const descriptions = {};
-  const sections = reportSections(projects, knownViews, viewOrder);
-  const labeled = sections.some((section) => section.label);
+  const grouped = reportGroups(projects, knownViews);
+  const labeled = grouped.sections.length > 0;
+  const blocks = [];
+  if (grouped.unheaded.length) {
+    const rows = grouped.unheaded.map((project) => projectRows(project, resources, statuses, descriptions)).join('');
+    blocks.push(familyTable(rows));
+  }
+  for (const section of grouped.sections) {
+    const rows = section.rows.map((project) => projectRows(project, resources, statuses, descriptions)).join('');
+    blocks.push(`<section class="view-section is-open">
+        <h2><button type="button" class="section-toggle" aria-expanded="true"><span class="chevron" aria-hidden="true">▼</span> ${escapeHtml(section.name)}</button></h2>
+        ${familyTable(rows)}
+      </section>`);
+  }
   const tables = projects.length
-    ? sections.map((section) => {
-      const rows = section.projects.map((project) => projectRows(project, resources, statuses, descriptions)).join('');
-      const table = familyTable(rows);
-      if (!section.label) return table;
-      return `<section class="view-section is-open">
-        <h2><button type="button" class="section-toggle" aria-expanded="true"><span class="chevron" aria-hidden="true">▼</span> ${escapeHtml(section.label)}</button></h2>
-        ${table}
-      </section>`;
-    }).join('\n      ')
+    ? blocks.join('\n      ')
     : familyTable('<tr><td colspan="5">No projects match this view.</td></tr>');
   const resourceData = JSON.stringify({ resources, statuses, descriptions }).replace(/</g, '\\u003c');
   const sectionToggle = labeled
@@ -1493,7 +1502,7 @@ export function portfolioFiles(portfolio, generatedAt = new Date()) {
     for (const view of group.views || []) {
       files.push({
         name: filenames.get(view.id),
-        html: buildViewReportHtml(view, generatedAt, knownViews, orderedViews(groups).map((item) => item.id)),
+        html: buildViewReportHtml(view, generatedAt, knownViews),
       });
     }
   }

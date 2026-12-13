@@ -32,7 +32,7 @@ import { StatusReportDialog } from './ProjectReports.jsx';
 import ProjectUsersDialog, { UsersButton } from './ProjectUsersDialog.jsx';
 import SubActivityDialog from './SubActivityDialog.jsx';
 import { currentReportLink, currentScopeReports, isDelayedReport, pmoReportStatus, reportDelayLabel } from './reportTone.js';
-import { sectionFromViews } from '../viewSectionName.js';
+import { groupBySection, rankByPosition } from '../viewSectionName.js';
 
 const emptyForm = {
   name: '',
@@ -52,41 +52,11 @@ const VIEW_KINDS = [
   { value: 'workstream', label: 'Workstream' },
 ];
 
-function compareAutoSections(left, right, rank) {
-  const length = Math.min(left.ids.length, right.ids.length);
-  for (let index = 0; index < length; index += 1) {
-    const diff = (rank.get(left.ids[index]) ?? 0) - (rank.get(right.ids[index]) ?? 0);
-    if (diff) return diff;
-  }
-  return left.ids.length - right.ids.length;
-}
-
-function autoViewSections(projects, viewOrder) {
-  const rank = new Map();
-  (viewOrder || []).forEach((item, index) => rank.set(Number(item.id), index));
-  let next = rank.size;
-  const buckets = new Map();
-  const unheaded = [];
-  for (const row of projects) {
-    const associated = row.groups || [];
-    for (const item of associated) {
-      const id = Number(item.id);
-      if (!rank.has(id)) rank.set(id, next++);
-    }
-    const section = sectionFromViews(associated, rank);
-    if (!section.name) {
-      unheaded.push(row);
-      continue;
-    }
-    let bucket = buckets.get(section.name);
-    if (!bucket) {
-      bucket = { id: section.name, name: section.name, ids: section.ids, rows: [] };
-      buckets.set(section.name, bucket);
-    }
-    bucket.rows.push(row);
-  }
-  const sections = [...buckets.values()].sort((left, right) => compareAutoSections(left, right, rank));
-  return { unheaded, sections };
+function sectionViews(projects, catalog) {
+  return [
+    ...(catalog || []),
+    ...projects.flatMap((row) => row.groups || []),
+  ];
 }
 
 function sectionIdOf(row, viewId, knownIds) {
@@ -1535,7 +1505,9 @@ export default function ProjectsPage({
               ? 'No projects in this group.'
               : 'No projects yet.';
 
-  const auto = (openGroupId || allMode) ? autoViewSections(projects, groups) : null;
+  const auto = (openGroupId || allMode)
+    ? groupBySection(projects, (row) => row.groups || [], rankByPosition(sectionViews(projects, groups)))
+    : null;
   const autoSections = auto ? auto.sections.filter((section) => section.rows.length > 0) : [];
   const autoGrouped = autoSections.length > 0;
   const grouped = Boolean(allMode && sections.length > 0 && !autoGrouped);

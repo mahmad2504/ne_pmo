@@ -359,6 +359,12 @@ function htmlOf(nodes) {
   return serialize(holder).html.trim();
 }
 
+function firstVisibleIndex(nodes) {
+  let index = 0;
+  while (index < nodes.length && !visibleText(nodes[index])) index += 1;
+  return index;
+}
+
 export function splitReportHtml(value) {
   const source = String(value ?? '');
   if (!/<[a-z]/i.test(source)) return null;
@@ -366,14 +372,19 @@ export function splitReportHtml(value) {
   if (!clean || !/<[a-z]/i.test(clean)) return { plain: clean || '' };
   const doc = new DOMParser().parseFromString(clean, 'text/html');
   const nodes = [...doc.body.childNodes];
-  const splitAt = nodes.findIndex((node) => isBlankBlock(node));
-  if (splitAt === -1) return { lead: clean, rest: '' };
+  // Empty tags before the first words do not render a line, so they are not the preview break.
+  const start = firstVisibleIndex(nodes);
+  if (start >= nodes.length) return { plain: '' };
+  const splitAt = nodes.findIndex((node, index) => index > start && isBlankBlock(node));
+  if (splitAt === -1) {
+    return { lead: start === 0 ? clean : htmlOf(nodes.slice(start)), rest: '' };
+  }
   let restStart = splitAt + 1;
   while (restStart < nodes.length && (isBlankBlock(nodes[restStart]) || !visibleText(nodes[restStart]))) {
     restStart += 1;
   }
   return {
-    lead: htmlOf(nodes.slice(0, splitAt)),
+    lead: htmlOf(nodes.slice(start, splitAt)),
     rest: htmlOf(nodes.slice(restStart)),
   };
 }
