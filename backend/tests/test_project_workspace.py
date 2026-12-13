@@ -1,11 +1,15 @@
 import base64
+from datetime import timedelta
 
+from app.clock import utcnow
 from tests.conftest import create_company, create_department, create_person, create_project
 
 _PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 )
 _MAX_IMAGE_BYTES = 4 * 1024 * 1024
+_MAX_PDF_BYTES = 12 * 1024 * 1024
+_PDF = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
 
 
 def _label(client, name="Hot", title="Hot item"):
@@ -338,6 +342,7 @@ def _report(client, project_id):
     created = client.post(f"/api/projects/{project_id}/status-reports", json={"body": "Board photo"})
     assert created.status_code == 201, created.text
     assert created.json()["images"] == []
+    assert created.json()["pdfs"] == []
     return created.json()
 
 
@@ -409,6 +414,95 @@ def test_status_report_images(client, tmp_path, monkeypatch):
     assert folder.exists()
 
     assert client.delete(f"/api/projects/{project['id']}/status-reports/{report['id']}").status_code == 204
+    assert not folder.exists()
+
+
+def _upload_pdf(client, project_id, report_id, name="board.pdf", content=_PDF, content_type="application/pdf"):
+    return client.post(
+        f"/api/projects/{project_id}/status-reports/{report_id}/pdfs",
+        files={"file": (name, content, content_type)},
+    )
+
+
+def test_status_report_pdfs(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("REPORT_PDFS_DIR", str(tmp_path))
+    project = create_project(client, name="Nimbus")
+    report = _report(client, project["id"])
+    uploaded = _upload_pdf(client, project["id"], report["id"], content_type="text/plain")
+    assert uploaded.status_code == 201, uploaded.text
+    pdf = uploaded.json()
+    assert pdf["filename"] == "board.pdf"
+    assert pdf["content_type"] == "application/pdf"
+    assert pdf["size"] == len(_PDF)
+    assert "storage_key" not in pdf
+
+    folder = tmp_path / str(project["id"])
+    stored = list(folder.iterdir())
+    assert len(stored) == 1
+    assert stored[0].suffix == ".pdf"
+    assert stored[0].read_bytes() == _PDF
+
+    fetched = client.get(
+        f"/api/projects/{project['id']}/status-reports/{report['id']}/pdfs/{pdf['id']}"
+    )
+    assert fetched.status_code == 200
+    assert fetched.content == _PDF
+    assert fetched.headers["content-type"].startswith("application/pdf")
+    assert "inline" in fetched.headers["content-disposition"]
+
+    listed = client.get(f"/api/projects/{project['id']}/status-reports")
+    assert listed.json()["items"][0]["pdfs"] == [pdf]
+
+    rejected = _upload_pdf(client, project["id"], report["id"], name="notes.pdf", content=b"hello")
+    assert rejected.status_code == 422
+    assert list(folder.iterdir()) == stored
+
+    oversized = _upload_pdf(
+        client,
+        project["id"],
+        report["id"],
+        name="big.pdf",
+        content=b"%PDF-" + (b"x" * _MAX_PDF_BYTES),
+    )
+    assert oversized.status_code == 422
+    assert "12 MB" in oversized.json()["detail"]
+    assert list(folder.iterdir()) == stored
+
+    for _ in range(2):
+        extra = _upload_pdf(client, project["id"], report["id"], name="more.pdf")
+        assert extra.status_code == 201, extra.text
+    fourth = _upload_pdf(client, project["id"], report["id"], name="fourth.pdf")
+    assert fourth.status_code == 422
+    assert "3" in fourth.json()["detail"]
+    assert len(list(folder.iterdir())) == 3
+
+    client.set_roles(["user"])
+    assert client.get(
+        f"/api/projects/{project['id']}/status-reports/{report['id']}/pdfs/{pdf['id']}"
+    ).content == _PDF
+    assert _upload_pdf(client, project["id"], report["id"]).status_code == 403
+    client.set_roles(["admin", "user"])
+
+    removed = stored[0]
+    assert client.delete(
+        f"/api/projects/{project['id']}/status-reports/{report['id']}/pdfs/{pdf['id']}"
+    ).status_code == 204
+    assert not removed.exists()
+    assert folder.exists()
+
+    assert client.delete(f"/api/projects/{project['id']}/status-reports/{report['id']}").status_code == 204
+    assert not folder.exists()
+
+
+def test_deleting_project_removes_report_pdfs(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("REPORT_PDFS_DIR", str(tmp_path))
+    project = create_project(client, name="Nimbus")
+    report = _report(client, project["id"])
+    uploaded = _upload_pdf(client, project["id"], report["id"])
+    assert uploaded.status_code == 201, uploaded.text
+    folder = tmp_path / str(project["id"])
+    assert folder.is_dir()
+    assert client.delete(f"/api/projects/{project['id']}").status_code == 204
     assert not folder.exists()
 
 
@@ -713,3 +807,146 @@ def test_notes_stay_on_the_project_they_were_written_on(client):
     detail = client.get(f"/api/projects/{project['id']}").json()
     assert detail["status_report_count"] == 0
     assert detail["latest_report_at"] is None
+
+
+def test_project_milestones(client):
+    project = create_project(client, name="Nimbus")
+    other = create_project(client, name="Other")
+    today = utcnow().date()
+    past = (today - timedelta(days=3)).isoformat()
+    future = (today + timedelta(days=10)).isoformat()
+
+    empty = client.get(f"/api/projects/{project['id']}/milestones")
+    assert empty.status_code == 200
+    assert empty.json() == {"items": [], "total": 0}
+
+    missing = client.get("/api/projects/999999/milestones")
+    assert missing.status_code == 404
+
+    launch = client.post(
+        f"/api/projects/{project['id']}/milestones",
+        json={"name": "  Launch  ", "target_date": future},
+    )
+    assert launch.status_code == 201, launch.text
+    launch_body = launch.json()
+    assert launch_body["name"] == "Launch"
+    assert launch_body["target_date"] == future
+    assert launch_body["completed"] is False
+    assert launch_body["overdue"] is False
+    assert launch_body["project_id"] == project["id"]
+
+    detail = client.get(f"/api/projects/{project['id']}").json()
+    assert detail["updated_at"] == launch_body["updated_at"]
+
+    kickoff = client.post(
+        f"/api/projects/{project['id']}/milestones",
+        json={"name": "Kickoff", "target_date": past},
+    )
+    assert kickoff.status_code == 201, kickoff.text
+    assert kickoff.json()["overdue"] is True
+
+    review = client.post(
+        f"/api/projects/{project['id']}/milestones",
+        json={"name": "Review", "target_date": past, "completed": True},
+    )
+    assert review.status_code == 201, review.text
+    assert review.json()["completed"] is True
+    assert review.json()["overdue"] is False
+
+    today_row = client.post(
+        f"/api/projects/{project['id']}/milestones",
+        json={"name": "Checkpoint", "target_date": today.isoformat()},
+    )
+    assert today_row.status_code == 201, today_row.text
+    assert today_row.json()["overdue"] is False
+
+    blank = client.post(
+        f"/api/projects/{project['id']}/milestones",
+        json={"name": "   ", "target_date": future},
+    )
+    assert blank.status_code == 422
+
+    no_date = client.post(
+        f"/api/projects/{project['id']}/milestones",
+        json={"name": "Undated"},
+    )
+    assert no_date.status_code == 422
+
+    listed = client.get(f"/api/projects/{project['id']}/milestones").json()
+    assert listed["total"] == 4
+    assert [item["name"] for item in listed["items"]] == [
+        "Kickoff",
+        "Review",
+        "Checkpoint",
+        "Launch",
+    ]
+
+    done = client.patch(
+        f"/api/projects/{project['id']}/milestones/{kickoff.json()['id']}",
+        json={"completed": True},
+    )
+    assert done.status_code == 200, done.text
+    assert done.json()["overdue"] is False
+    assert done.json()["completed"] is True
+
+    renamed = client.patch(
+        f"/api/projects/{project['id']}/milestones/{launch.json()['id']}",
+        json={"name": "Go live", "target_date": past},
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["name"] == "Go live"
+    assert renamed.json()["overdue"] is True
+
+    after_edit = client.get(f"/api/projects/{project['id']}").json()
+    assert after_edit["updated_at"] == renamed.json()["updated_at"]
+
+    wrong_project = client.patch(
+        f"/api/projects/{other['id']}/milestones/{kickoff.json()['id']}",
+        json={"name": "Stolen"},
+    )
+    assert wrong_project.status_code == 404
+
+    empty_patch = client.patch(
+        f"/api/projects/{project['id']}/milestones/{kickoff.json()['id']}",
+        json={},
+    )
+    assert empty_patch.status_code == 422
+
+    assert client.delete(
+        f"/api/projects/{other['id']}/milestones/{kickoff.json()['id']}"
+    ).status_code == 404
+    removed = client.delete(
+        f"/api/projects/{project['id']}/milestones/{review.json()['id']}"
+    )
+    assert removed.status_code == 204
+    remaining = client.get(f"/api/projects/{project['id']}/milestones").json()
+    assert [item["name"] for item in remaining["items"]] == ["Go live", "Kickoff", "Checkpoint"]
+    after_delete = client.get(f"/api/projects/{project['id']}").json()
+    assert after_delete["updated_at"] != renamed.json()["updated_at"]
+
+
+def test_milestones_stay_on_the_project_they_were_added_to(client):
+    project = create_project(client, name="Nimbus")
+    created = client.post(
+        f"/api/projects/{project['id']}/sub-projects",
+        json={"name": "Bring-up", "status": "in_progress"},
+    )
+    assert created.status_code == 201, created.text
+    child = created.json()
+    day = utcnow().date().isoformat()
+
+    parent_row = client.post(
+        f"/api/projects/{project['id']}/milestones",
+        json={"name": "Parent gate", "target_date": day},
+    )
+    assert parent_row.status_code == 201, parent_row.text
+    child_row = client.post(
+        f"/api/projects/{child['id']}/milestones",
+        json={"name": "Child gate", "target_date": day},
+    )
+    assert child_row.status_code == 201, child_row.text
+
+    parent_items = client.get(f"/api/projects/{project['id']}/milestones").json()["items"]
+    child_items = client.get(f"/api/projects/{child['id']}/milestones").json()["items"]
+    assert [item["name"] for item in parent_items] == ["Parent gate"]
+    assert [item["name"] for item in child_items] == ["Child gate"]

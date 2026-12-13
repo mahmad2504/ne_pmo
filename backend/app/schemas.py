@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
@@ -966,6 +966,13 @@ class StatusReportImageOut(APIModel):
     size: int
 
 
+class StatusReportPdfOut(APIModel):
+    id: int
+    filename: str
+    content_type: str
+    size: int
+
+
 class StatusReportOut(APIModel):
     id: int
     project_id: int
@@ -974,6 +981,7 @@ class StatusReportOut(APIModel):
     sub_project_id: int | None = None
     sub_project_name: str | None = None
     images: list[StatusReportImageOut] = Field(default_factory=list)
+    pdfs: list[StatusReportPdfOut] = Field(default_factory=list)
     created_at: Utc
     updated_at: Utc
 
@@ -1018,6 +1026,59 @@ class NoteList(APIModel):
     total: int
     latest_note_at: UtcOpt = None
     latest: NoteOut | None = None
+
+
+class MilestoneCreate(APIModel):
+    name: str = Field(max_length=255)
+    target_date: date
+    completed: bool = False
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def name_clean(cls, value):
+        return _clean_name(value, required=True)
+
+
+class MilestonePatch(APIModel):
+    name: str | None = Field(default=None, max_length=255)
+    target_date: date | None = None
+    completed: bool | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def name_clean(cls, value):
+        if value is None:
+            return None
+        return _clean_name(value, required=True)
+
+    @model_validator(mode="after")
+    def require_a_change(self):
+        present = {"name", "target_date", "completed"} & self.model_fields_set
+        if not present:
+            raise ValueError("Provide a name, date, or done flag")
+        if "name" in present and not self.name:
+            raise ValueError("Name is required")
+        if "target_date" in present and self.target_date is None:
+            raise ValueError("Date is required")
+        if "completed" in present and self.completed is None:
+            raise ValueError("Done is required")
+        return self
+
+
+class MilestoneOut(APIModel):
+    id: int
+    project_id: int
+    name: str
+    target_date: date
+    completed: bool
+    overdue: bool
+    created_at: Utc
+    updated_at: Utc
+
+
+class MilestoneList(APIModel):
+    items: list[MilestoneOut]
+    total: int
 
 
 class RoleOut(APIModel):

@@ -24,6 +24,11 @@ def test_reader_can_list_and_cannot_write(client):
     department = create_department(client)
     person = create_person(client, department_id=department["id"])
     project = create_project(client)
+    milestone = client.post(
+        f"/api/projects/{project['id']}/milestones",
+        json={"name": "Kickoff", "target_date": "2026-12-01"},
+    )
+    assert milestone.status_code == 201, milestone.text
 
     client.set_roles(["user"])
     assert client.get("/api/departments").status_code == 200
@@ -33,6 +38,7 @@ def test_reader_can_list_and_cannot_write(client):
     assert client.get(f"/api/resources/{person['id']}").status_code == 200
     assert client.get("/api/projects").status_code == 200
     assert client.get(f"/api/projects/{project['id']}").status_code == 200
+    assert client.get(f"/api/projects/{project['id']}/milestones").status_code == 200
     assert client.get("/api/project-roles").status_code == 200
     assert client.get("/api/locations").status_code == 200
 
@@ -51,6 +57,17 @@ def test_reader_can_list_and_cannot_write(client):
     assert client.post(
         f"/api/projects/{project['id']}/resources",
         json={"resource_id": person["id"]},
+    ).status_code == 403
+    assert client.post(
+        f"/api/projects/{project['id']}/milestones",
+        json={"name": "Blocked", "target_date": "2026-12-20"},
+    ).status_code == 403
+    assert client.patch(
+        f"/api/projects/{project['id']}/milestones/{milestone.json()['id']}",
+        json={"completed": True},
+    ).status_code == 403
+    assert client.delete(
+        f"/api/projects/{project['id']}/milestones/{milestone.json()['id']}"
     ).status_code == 403
 
 

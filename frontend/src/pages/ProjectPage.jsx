@@ -5,14 +5,17 @@ import ChoiceCombobox from '../components/ViewCombobox.jsx';
 import {
   archiveProject,
   assignResource,
+  createMilestone,
   createNote,
   createStatusReport,
   createSubProject,
   deleteContribution,
+  deleteMilestone,
   deleteNote,
   deleteProject,
   deleteStatusReport,
   deleteStatusReportImage,
+  deleteStatusReportPdf,
   getProject,
   getResource,
   listCompanies,
@@ -20,6 +23,7 @@ import {
   listDesignations,
   listLifecycle,
   listLocations,
+  listMilestones,
   listProjectGroups,
   listProjectRoles,
   listResources,
@@ -31,10 +35,12 @@ import {
   setProjectGroups,
   updateAssignment,
   updateContribution,
+  updateMilestone,
   updateProject,
   updateNote,
   updateStatusReport,
   uploadStatusReportImage,
+  uploadStatusReportPdf,
 } from '../api.js';
 import AssignResourceForm from './AssignResourceForm.jsx';
 import ProjectReports from './ProjectReports.jsx';
@@ -170,6 +176,10 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
   const [notePage, setNotePage] = useState(1);
   const [noteBusy, setNoteBusy] = useState(false);
   const [noteError, setNoteError] = useState('');
+  const [milestones, setMilestones] = useState([]);
+  const [milestoneForm, setMilestoneForm] = useState(null);
+  const [milestoneBusy, setMilestoneBusy] = useState(false);
+  const [milestoneError, setMilestoneError] = useState('');
   const [subForm, setSubForm] = useState(null);
   const [subBusy, setSubBusy] = useState(false);
   const [subError, setSubError] = useState('');
@@ -254,10 +264,17 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
     }
   }
 
+  async function refreshMilestones() {
+    const result = await listMilestones(projectId);
+    setMilestones(result.items ?? []);
+  }
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
+    setMilestoneForm(null);
+    setMilestoneError('');
     Promise.all([
       getProject(projectId),
       listResources(),
@@ -267,8 +284,9 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
       listTags(),
       listStatusReports(projectId, { limit: REPORT_PAGE_SIZE, offset: 0 }),
       listNotes(projectId, { limit: REPORT_PAGE_SIZE, offset: 0 }),
+      listMilestones(projectId),
     ])
-      .then(([next, directory, roleRows, lifecycleRows, groupRows, tagRows, reportPageResult, notePageResult]) => {
+      .then(([next, directory, roleRows, lifecycleRows, groupRows, tagRows, reportPageResult, notePageResult, milestoneResult]) => {
         if (!active) return;
         const snap = snapshot(next);
         savedRef.current = snap;
@@ -289,6 +307,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
         setNoteTotal(notePageResult.total ?? 0);
         setNotePage(1);
         setNoteError('');
+        setMilestones(milestoneResult.items ?? []);
       })
       .catch((err) => {
         if (active) setError(err.message);
@@ -688,7 +707,10 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
         : await createStatusReport(projectId, body);
       const removeImageIds = [...(draft.removeImageIds || [])];
       const addImages = [...(draft.addImages || [])];
+      const removePdfIds = [...(draft.removePdfIds || [])];
+      const addPdfs = [...(draft.addPdfs || [])];
       const uploaded = [];
+      const uploadedPdfs = [];
       try {
         while (removeImageIds.length) {
           await deleteStatusReportImage(projectId, saved.id, removeImageIds[0]);
@@ -698,6 +720,14 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
           uploaded.push(await uploadStatusReportImage(projectId, saved.id, addImages[0]));
           addImages.shift();
         }
+        while (removePdfIds.length) {
+          await deleteStatusReportPdf(projectId, saved.id, removePdfIds[0]);
+          removePdfIds.shift();
+        }
+        while (addPdfs.length) {
+          uploadedPdfs.push(await uploadStatusReportPdf(projectId, saved.id, addPdfs[0]));
+          addPdfs.shift();
+        }
       } catch (err) {
         await refreshReports(page, { manageBusy: false });
         setReportError(err.message);
@@ -706,6 +736,9 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
         failure.remainingRemoveIds = removeImageIds;
         failure.remainingFiles = addImages;
         failure.uploaded = uploaded;
+        failure.remainingPdfRemoveIds = removePdfIds;
+        failure.remainingPdfFiles = addPdfs;
+        failure.uploadedPdfs = uploadedPdfs;
         throw failure;
       }
       await refreshReports(page, { manageBusy: false });
@@ -764,6 +797,67 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
     }
   }
 
+  async function onSaveMilestone(event) {
+    event.preventDefault();
+    if (!milestoneForm) return;
+    setMilestoneBusy(true);
+    setMilestoneError('');
+    const body = {
+      name: milestoneForm.name,
+      target_date: milestoneForm.targetDate,
+      completed: Boolean(milestoneForm.completed),
+    };
+    try {
+      if (milestoneForm.id) {
+        await updateMilestone(projectId, milestoneForm.id, body);
+      } else {
+        await createMilestone(projectId, body);
+      }
+      setMilestoneForm(null);
+      await refreshMilestones();
+    } catch (err) {
+      setMilestoneError(err.message);
+    } finally {
+      setMilestoneBusy(false);
+    }
+  }
+
+  async function onToggleMilestone(item, completed) {
+    const today = new Date().toISOString().slice(0, 10);
+    setMilestoneError('');
+    setMilestoneForm((current) => (
+      current?.id === item.id ? { ...current, completed } : current
+    ));
+    setMilestones((current) => current.map((row) => (
+      row.id === item.id
+        ? { ...row, completed, overdue: !completed && row.target_date < today }
+        : row
+    )));
+    try {
+      await updateMilestone(projectId, item.id, { completed });
+      await refreshMilestones();
+    } catch (err) {
+      setMilestoneError(err.message);
+      setMilestoneForm((current) => (
+        current?.id === item.id ? { ...current, completed: item.completed } : current
+      ));
+      setMilestones((current) => current.map((row) => (
+        row.id === item.id ? item : row
+      )));
+    }
+  }
+
+  async function onDeleteMilestone(item) {
+    setMilestoneError('');
+    try {
+      await deleteMilestone(projectId, item.id);
+      setMilestoneForm((current) => (current?.id === item.id ? null : current));
+      await refreshMilestones();
+    } catch (err) {
+      setMilestoneError(err.message);
+    }
+  }
+
   if (loading && !project) return <p className="muted">Loading…</p>;
   if (!project || !form) return <p className="banner" role="alert">{error || 'Project not found'}</p>;
 
@@ -773,6 +867,11 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
   const completedSubs = subProjects.filter((item) => item.status === 'completed').length;
   const openSubs = subProjects.length - completedSubs;
   const subSummary = subProjects.length ? `${completedSubs} completed, ${openSubs} not completed` : undefined;
+  const overdueMilestones = milestones.filter((item) => item.overdue).length;
+  const openMilestones = milestones.filter((item) => !item.completed).length;
+  const milestoneSummary = milestones.length
+    ? `${overdueMilestones} overdue, ${openMilestones} open`
+    : undefined;
   const assignedIds = new Set(project.assignments.map((row) => row.resource_id));
   const assignedLabelIds = new Set(project.tags.map((tag) => tag.id));
   const availableLabels = labels.filter((item) => !assignedLabelIds.has(item.id));
@@ -990,6 +1089,116 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
           </div>
         </div>
       </section>
+      </FoldSection>
+
+      <FoldSection
+        title="Milestones"
+        count={milestones.length}
+        summary={milestoneSummary}
+        isEmpty={!milestoneForm && milestones.length === 0}
+        empty="No milestones yet."
+        actionLabel={canEdit ? 'Add milestone' : undefined}
+        onAction={() => {
+          setMilestoneError('');
+          setMilestoneForm({ name: '', targetDate: '', completed: false });
+        }}
+      >
+        {milestoneError ? <p className="modal__error" role="alert">{milestoneError}</p> : null}
+        {milestoneForm ? (
+          <form className="sub-activity-form milestone-form" onSubmit={onSaveMilestone}>
+            <label>
+              Name
+              <input
+                value={milestoneForm.name}
+                required
+                onChange={(event) => setMilestoneForm((current) => ({ ...current, name: event.target.value }))}
+              />
+            </label>
+            <label>
+              Date
+              <input
+                type="date"
+                value={milestoneForm.targetDate}
+                required
+                onChange={(event) => setMilestoneForm((current) => ({ ...current, targetDate: event.target.value }))}
+              />
+            </label>
+            <label className="check-inline">
+              <input
+                type="checkbox"
+                checked={milestoneForm.completed}
+                onChange={(event) => setMilestoneForm((current) => ({ ...current, completed: event.target.checked }))}
+              />
+              Done
+            </label>
+            <div className="form-actions">
+              <button type="submit" className="btn btn--primary btn--sm" disabled={milestoneBusy}>
+                {milestoneBusy ? 'Saving…' : milestoneForm.id ? 'Save' : 'Add'}
+              </button>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => { setMilestoneError(''); setMilestoneForm(null); }} disabled={milestoneBusy}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : null}
+        {milestones.length > 0 ? (
+          <table className="data milestone-table">
+            <thead>
+              <tr>
+                <th className="name-col">Name</th>
+                <th className="date-col">Date</th>
+                <th className="done-col">Done</th>
+                {canEdit ? <th className="actions-col" /> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {milestones.map((item) => (
+                <tr key={item.id}>
+                  <td className="name-col">
+                    <span className="name-cell">
+                      {item.name}
+                      {item.overdue ? <span className="flag flag--report-overdue">Overdue</span> : null}
+                    </span>
+                  </td>
+                  <td className="date-col">{item.target_date}</td>
+                  <td className="done-col">
+                    <input
+                      type="checkbox"
+                      checked={item.completed}
+                      disabled={!canEdit || milestoneBusy}
+                      aria-label={`Done for ${item.name}`}
+                      onChange={(event) => onToggleMilestone(item, event.target.checked)}
+                    />
+                  </td>
+                  {canEdit ? (
+                    <td className="actions-col">
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="btn btn--secondary btn--sm"
+                          onClick={() => {
+                            setMilestoneError('');
+                            setMilestoneForm({
+                              id: item.id,
+                              name: item.name,
+                              targetDate: item.target_date,
+                              completed: item.completed,
+                            });
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button type="button" className="btn btn--danger btn--sm" onClick={() => onDeleteMilestone(item)}>
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
       </FoldSection>
 
       {isSub ? null : (

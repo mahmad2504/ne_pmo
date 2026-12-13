@@ -60,6 +60,21 @@ def test_invalid_project_role_is_rejected(client):
     assert response.status_code == 422
 
 
+def test_project_can_be_blocked(client):
+    project = create_project(client, name="Nimbus")
+    catalog = client.get("/api/lifecycle")
+    assert catalog.status_code == 200
+    assert {"code": "blocked", "label": "Blocked"} in catalog.json()
+
+    blocked = client.patch(f"/api/projects/{project['id']}", json={"status": "blocked"})
+    assert blocked.status_code == 200, blocked.text
+    assert blocked.json()["status"] == "blocked"
+
+    reopened = client.patch(f"/api/projects/{project['id']}", json={"status": "in_progress"})
+    assert reopened.status_code == 200
+    assert reopened.json()["status"] == "in_progress"
+
+
 def test_project_search_update_and_delete(client):
     alpha = create_project(client, name="Alpha", description="Radio work")
     create_project(client, name="Beta")

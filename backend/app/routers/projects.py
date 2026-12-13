@@ -9,6 +9,10 @@ from app.schemas import (
     AssignmentWrite,
     ContributionPatch,
     MoveAssignment,
+    MilestoneCreate,
+    MilestoneList,
+    MilestoneOut,
+    MilestonePatch,
     NoteCreate,
     NoteList,
     NoteOut,
@@ -23,6 +27,7 @@ from app.schemas import (
     SubProjectWrite,
     StatusReportCreate,
     StatusReportImageOut,
+    StatusReportPdfOut,
     StatusReportList,
     StatusReportOut,
     StatusReportPatch,
@@ -272,6 +277,57 @@ def delete_status_report_image(
     return RawResponse(status_code=204)
 
 
+@router.post(
+    "/{project_id}/status-reports/{report_id}/pdfs",
+    status_code=201,
+    response_model=StatusReportPdfOut,
+    dependencies=[Depends(require_admin)],
+)
+def upload_status_report_pdf(
+    project_id: int,
+    report_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db, scope="function"),
+):
+    return service.add_status_report_pdf(db, project_id, report_id, file)
+
+
+@router.get(
+    "/{project_id}/status-reports/{report_id}/pdfs/{pdf_id}",
+    dependencies=[Depends(require_reader)],
+)
+def download_status_report_pdf(
+    project_id: int,
+    report_id: int,
+    pdf_id: int,
+    db: Session = Depends(get_db, scope="function"),
+):
+    payload = service.read_status_report_pdf(db, project_id, report_id, pdf_id)
+    filename = payload["filename"].replace('"', "")
+    return RawResponse(
+        content=payload["data"],
+        media_type=payload["content_type"],
+        headers={
+            "Content-Disposition": f'inline; filename="{filename}"',
+            "Cache-Control": "private, max-age=3600",
+        },
+    )
+
+
+@router.delete(
+    "/{project_id}/status-reports/{report_id}/pdfs/{pdf_id}",
+    dependencies=[Depends(require_admin)],
+)
+def delete_status_report_pdf(
+    project_id: int,
+    report_id: int,
+    pdf_id: int,
+    db: Session = Depends(get_db, scope="function"),
+):
+    service.delete_status_report_pdf(db, project_id, report_id, pdf_id)
+    return RawResponse(status_code=204)
+
+
 @router.get(
     "/{project_id}/notes",
     response_model=NoteList,
@@ -316,6 +372,52 @@ def patch_note(
 )
 def delete_note(project_id: int, note_id: int, db: Session = Depends(get_db, scope="function")):
     service.delete_note(db, project_id, note_id)
+    return RawResponse(status_code=204)
+
+
+@router.get(
+    "/{project_id}/milestones",
+    response_model=MilestoneList,
+    dependencies=[Depends(require_reader)],
+)
+def list_milestones(project_id: int, db: Session = Depends(get_db, scope="function")):
+    return service.list_milestones(db, project_id)
+
+
+@router.post(
+    "/{project_id}/milestones",
+    status_code=201,
+    response_model=MilestoneOut,
+    dependencies=[Depends(require_admin)],
+)
+def create_milestone(
+    project_id: int, body: MilestoneCreate, db: Session = Depends(get_db, scope="function")
+):
+    return service.create_milestone(db, project_id, body)
+
+
+@router.patch(
+    "/{project_id}/milestones/{milestone_id}",
+    response_model=MilestoneOut,
+    dependencies=[Depends(require_admin)],
+)
+def patch_milestone(
+    project_id: int,
+    milestone_id: int,
+    body: MilestonePatch,
+    db: Session = Depends(get_db, scope="function"),
+):
+    return service.patch_milestone(db, project_id, milestone_id, body)
+
+
+@router.delete(
+    "/{project_id}/milestones/{milestone_id}",
+    dependencies=[Depends(require_admin)],
+)
+def delete_milestone(
+    project_id: int, milestone_id: int, db: Session = Depends(get_db, scope="function")
+):
+    service.delete_milestone(db, project_id, milestone_id)
     return RawResponse(status_code=204)
 
 

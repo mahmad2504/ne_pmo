@@ -1,10 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { fetchStatusReportImage } from '../api.js';
+import { fetchStatusReportImage, fetchStatusReportPdf } from '../api.js';
 import { reportHasText, sanitizeReportHtml } from '../reportHtml.js';
 import RichTextEditor from './RichTextEditor.jsx';
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_IMAGES = 8;
+const MAX_PDF_BYTES = 12 * 1024 * 1024;
+const MAX_PDFS = 3;
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
 const FLAGS = [
@@ -107,10 +109,39 @@ function imageCount(report) {
   return Array.isArray(report?.images) ? report.images.length : 0;
 }
 
-function imageNote(report) {
-  const count = imageCount(report);
-  if (!count) return '';
-  return count === 1 ? ', 1 image' : `, ${count} images`;
+function pdfCount(report) {
+  return Array.isArray(report?.pdfs) ? report.pdfs.length : 0;
+}
+
+function pdfBadge(count) {
+  return count === 1 ? '1 PDF' : `${count} PDFs`;
+}
+
+function attachmentNote(report) {
+  const images = imageCount(report);
+  const pdfs = pdfCount(report);
+  const parts = [];
+  if (images) parts.push(images === 1 ? '1 image' : `${images} images`);
+  if (pdfs) parts.push(pdfBadge(pdfs));
+  return parts.length ? `, ${parts.join(', ')}` : '';
+}
+
+function formatFileSize(size) {
+  const bytes = Number(size);
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  const mb = bytes / (1024 * 1024);
+  return `${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} MB`;
+}
+
+function isReportPdf(file) {
+  if (file?.type === 'application/pdf') return true;
+  return /\.pdf$/i.test(file?.name || '');
+}
+
+function openBlob(url) {
+  window.open(url, '_blank');
 }
 
 function isReportImage(file) {
@@ -236,6 +267,111 @@ function ReportImageGallery({
   );
 }
 
+function ReportPdfList({
+  projectId,
+  reportId,
+  pdfs,
+  pending,
+  readOnly,
+  busy,
+  onAdd,
+  onRemoveSaved,
+  onRemovePending,
+}) {
+  const inputRef = useRef(null);
+  const [openError, setOpenError] = useState('');
+  const visible = pdfs.length + pending.length;
+
+  async function openSaved(pdf) {
+    setOpenError('');
+    try {
+      const blob = await fetchStatusReportPdf(projectId, reportId, pdf.id);
+      const url = URL.createObjectURL(blob);
+      openBlob(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) {
+      setOpenError(err.message || 'Could not open the PDF.');
+    }
+  }
+
+  if (readOnly && !visible) return null;
+
+  return (
+    <div className="report-pdfs">
+      {readOnly ? null : (
+        <>
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm"
+            disabled={busy}
+            onClick={() => inputRef.current?.click()}
+          >
+            Add PDF
+          </button>
+          <input
+            ref={inputRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            multiple
+            hidden
+            onChange={(event) => {
+              onAdd(event.target.files);
+              event.target.value = '';
+            }}
+          />
+        </>
+      )}
+      {visible ? (
+        <ul className="report-pdfs__list">
+          {pdfs.map((pdf) => (
+            <li key={pdf.id} className="report-pdfs__item">
+              <span className="report-pdfs__name" title={pdf.filename || 'PDF'}>{pdf.filename || 'PDF'}</span>
+              <span className="report-pdfs__size">{formatFileSize(pdf.size)}</span>
+              <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => openSaved(pdf)}>
+                Open
+              </button>
+              {readOnly ? null : (
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  aria-label={`Remove ${pdf.filename || 'PDF'}`}
+                  disabled={busy}
+                  onClick={() => onRemoveSaved(pdf.id)}
+                >
+                  Remove
+                </button>
+              )}
+            </li>
+          ))}
+          {pending.map((item) => (
+            <li key={item.key} className="report-pdfs__item">
+              <span className="report-pdfs__name" title={item.file.name || 'PDF'}>{item.file.name || 'PDF'}</span>
+              <span className="report-pdfs__size">{formatFileSize(item.file.size)}</span>
+              <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => openBlob(item.url)}>
+                Open
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                aria-label={`Remove ${item.file.name || 'PDF'}`}
+                disabled={busy}
+                onClick={() => onRemovePending(item.key)}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {openError ? (
+        <p className="modal__error" role="alert">
+          {openError}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function ReportComposer({
   draft,
   busy,
@@ -246,9 +382,14 @@ function ReportComposer({
   subProjects = [],
   images,
   pending,
+  pdfs,
+  pendingPdfs,
   onAddImages,
   onRemoveSaved,
   onRemovePending,
+  onAddPdfs,
+  onRemoveSavedPdf,
+  onRemovePendingPdf,
   onChange,
   onBodyChange,
   onCancel,
@@ -352,6 +493,7 @@ function ReportComposer({
             onChange={onBodyChange}
           />
           {plain ? null : (
+          <>
           <ReportImageGallery
             projectId={projectId}
             reportId={draft.id}
@@ -363,6 +505,18 @@ function ReportComposer({
             onRemoveSaved={onRemoveSaved}
             onRemovePending={onRemovePending}
           />
+          <ReportPdfList
+            projectId={projectId}
+            reportId={draft.id}
+            pdfs={pdfs}
+            pending={pendingPdfs}
+            readOnly={readOnly}
+            busy={busy}
+            onAdd={onAddPdfs}
+            onRemoveSaved={onRemoveSavedPdf}
+            onRemovePending={onRemovePendingPdf}
+          />
+          </>
           )}
           {error ? (
             <p className="modal__error" role="alert">
@@ -440,13 +594,24 @@ export default function ProjectReports({
   const [savedImages, setSavedImages] = useState([]);
   const [pendingImages, setPendingImages] = useState([]);
   const [removedImageIds, setRemovedImageIds] = useState([]);
+  const [savedPdfs, setSavedPdfs] = useState([]);
+  const [pendingPdfs, setPendingPdfs] = useState([]);
+  const [removedPdfIds, setRemovedPdfIds] = useState([]);
   const canEdit = Boolean(onSave);
   const visibleImages = useMemo(
     () => savedImages.filter((image) => !removedImageIds.includes(image.id)),
     [savedImages, removedImageIds],
   );
+  const visiblePdfs = useMemo(
+    () => savedPdfs.filter((pdf) => !removedPdfIds.includes(pdf.id)),
+    [savedPdfs, removedPdfIds],
+  );
   const reportDirty = Boolean(draft) && (
-    reportDraftDirty(draft, body, baseline) || pendingImages.length > 0 || removedImageIds.length > 0
+    reportDraftDirty(draft, body, baseline)
+    || pendingImages.length > 0
+    || removedImageIds.length > 0
+    || pendingPdfs.length > 0
+    || removedPdfIds.length > 0
   );
 
   useEffect(() => {
@@ -464,9 +629,19 @@ export default function ProjectReports({
     setSavedImages(images);
   }
 
+  function resetPdfs(pdfs = []) {
+    setPendingPdfs((current) => {
+      releasePending(current);
+      return [];
+    });
+    setRemovedPdfIds([]);
+    setSavedPdfs(pdfs);
+  }
+
   function closeDraft() {
     if (busy) return;
     resetImages([]);
+    resetPdfs([]);
     setDraft(null);
     setBaseline(null);
     setBody('');
@@ -492,6 +667,7 @@ export default function ProjectReports({
     setLocalError('');
     setBody('');
     resetImages([]);
+    resetPdfs([]);
     setBaseline(next);
     setDraft({ id: null, date: next.date, flag: '', subProjectId, key: `new-${Date.now()}` });
   }
@@ -509,6 +685,7 @@ export default function ProjectReports({
     setLocalError('');
     setBody(next.body);
     resetImages(report.images || []);
+    resetPdfs(report.pdfs || []);
     setBaseline(next);
     setDraft({
       id: report.id,
@@ -541,6 +718,8 @@ export default function ProjectReports({
         sub_project_id: draft.subProjectId ? Number(draft.subProjectId) : null,
         removeImageIds: removedImageIds,
         addImages: pendingImages.map((item) => item.file),
+        removePdfIds: removedPdfIds,
+        addPdfs: pendingPdfs.map((item) => item.file),
       });
       closeDraft();
     } catch (err) {
@@ -548,6 +727,9 @@ export default function ProjectReports({
       const remaining = new Set(err.remainingFiles || []);
       const removedLeft = new Set(err.remainingRemoveIds || []);
       const dropped = new Set(removedImageIds.filter((id) => !removedLeft.has(id)));
+      const remainingPdfs = new Set(err.remainingPdfFiles || []);
+      const removedPdfsLeft = new Set(err.remainingPdfRemoveIds || []);
+      const droppedPdfs = new Set(removedPdfIds.filter((id) => !removedPdfsLeft.has(id)));
       setDraft((current) => (current ? { ...current, id: err.savedId } : current));
       setBaseline((current) => (
         current ? { ...current, date: draft.date, flag: draft.flag || '', subProjectId: draft.subProjectId || '', body: stored } : current
@@ -565,7 +747,20 @@ export default function ProjectReports({
         });
         return next;
       });
-      setLocalError(err.message || 'Could not save images.');
+      setRemovedPdfIds([...(err.remainingPdfRemoveIds || [])]);
+      setSavedPdfs((current) => [
+        ...current.filter((pdf) => !droppedPdfs.has(pdf.id)),
+        ...(err.uploadedPdfs || []),
+      ]);
+      setPendingPdfs((current) => {
+        const next = [];
+        current.forEach((item) => {
+          if (remainingPdfs.has(item.file)) next.push(item);
+          else URL.revokeObjectURL(item.url);
+        });
+        return next;
+      });
+      setLocalError(err.message || 'Could not save the report attachments.');
     }
   }
 
@@ -602,8 +797,49 @@ export default function ProjectReports({
     setLocalError(message);
   }
 
+  function addPdfs(fileList) {
+    const files = [...(fileList || [])];
+    if (!files.length) return;
+    const kept = savedPdfs.filter((pdf) => !removedPdfIds.includes(pdf.id)).length + pendingPdfs.length;
+    let room = MAX_PDFS - kept;
+    const accepted = [];
+    let message = '';
+    files.forEach((file) => {
+      if (message) return;
+      const name = file.name || 'PDF';
+      if (!isReportPdf(file)) {
+        message = `${name} must be a PDF.`;
+        return;
+      }
+      if (file.size > MAX_PDF_BYTES) {
+        message = `${name} must be 12 MB or smaller.`;
+        return;
+      }
+      if (room <= 0) {
+        message = 'A report can have at most 3 PDFs.';
+        return;
+      }
+      room -= 1;
+      accepted.push({
+        key: `${name}-${file.size}-${Date.now()}-${accepted.length}`,
+        file,
+        url: URL.createObjectURL(file),
+      });
+    });
+    if (accepted.length) setPendingPdfs((current) => [...current, ...accepted]);
+    setLocalError(message);
+  }
+
   function removePendingImage(key) {
     setPendingImages((current) => {
+      const item = current.find((row) => row.key === key);
+      if (item) URL.revokeObjectURL(item.url);
+      return current.filter((row) => row.key !== key);
+    });
+  }
+
+  function removePendingPdf(key) {
+    setPendingPdfs((current) => {
       const item = current.find((row) => row.key === key);
       if (item) URL.revokeObjectURL(item.url);
       return current.filter((row) => row.key !== key);
@@ -653,8 +889,8 @@ export default function ProjectReports({
               className={`report-label report-label--${plain ? 'none' : (latestReport.flag || 'none')}${draft?.id === latestReport.id ? ' report-label--current' : ''}`}
               aria-label={
                 plain || !FLAG_LABELS[latestReport.flag]
-                  ? `${canEdit ? 'Edit' : 'View'} ${copy.noun} from ${lastReportOn}${plain ? '' : imageNote(latestReport)}`
-                  : `${canEdit ? 'Edit' : 'View'} ${copy.noun} from ${lastReportOn}, ${FLAG_LABELS[latestReport.flag]}${imageNote(latestReport)}`
+                  ? `${canEdit ? 'Edit' : 'View'} ${copy.noun} from ${lastReportOn}${plain ? '' : attachmentNote(latestReport)}`
+                  : `${canEdit ? 'Edit' : 'View'} ${copy.noun} from ${lastReportOn}, ${FLAG_LABELS[latestReport.flag]}${attachmentNote(latestReport)}`
               }
               aria-pressed={draft?.id === latestReport.id}
               title={plain ? lastReportOn : (FLAG_LABELS[latestReport.flag] || 'No flag')}
@@ -663,6 +899,7 @@ export default function ProjectReports({
             >
               {copy.last} {lastReportOn}
               {!plain && imageCount(latestReport) ? <span className="report-label__count">{imageCount(latestReport)}</span> : null}
+              {!plain && pdfCount(latestReport) ? <span className="report-label__count">{pdfBadge(pdfCount(latestReport))}</span> : null}
             </button>
           ) : null}
         </div>
@@ -690,8 +927,8 @@ export default function ProjectReports({
               const editingThis = draft?.id === report.id;
               const action = canEdit ? 'Edit' : 'View';
               const name = flagLabel
-                ? `${action} ${copy.noun} from ${dateLabel}, ${flagLabel}${imageNote(report)}`
-                : `${action} ${copy.noun} from ${dateLabel}${plain ? '' : imageNote(report)}`;
+                ? `${action} ${copy.noun} from ${dateLabel}, ${flagLabel}${attachmentNote(report)}`
+                : `${action} ${copy.noun} from ${dateLabel}${plain ? '' : attachmentNote(report)}`;
               return (
                 <li key={report.id}>
                   <button
@@ -705,6 +942,7 @@ export default function ProjectReports({
                   >
                     {dateLabel}
                     {!plain && imageCount(report) ? <span className="report-label__count">{imageCount(report)}</span> : null}
+                    {!plain && pdfCount(report) ? <span className="report-label__count">{pdfBadge(pdfCount(report))}</span> : null}
                   </button>
                 </li>
               );
@@ -748,9 +986,14 @@ export default function ProjectReports({
         subProjects={subProjects}
         images={visibleImages}
         pending={pendingImages}
+        pdfs={visiblePdfs}
+        pendingPdfs={pendingPdfs}
         onAddImages={addImages}
         onRemoveSaved={(imageId) => setRemovedImageIds((current) => (current.includes(imageId) ? current : [...current, imageId]))}
         onRemovePending={removePendingImage}
+        onAddPdfs={addPdfs}
+        onRemoveSavedPdf={(pdfId) => setRemovedPdfIds((current) => (current.includes(pdfId) ? current : [...current, pdfId]))}
+        onRemovePendingPdf={removePendingPdf}
         onChange={setDraft}
         onBodyChange={setBody}
         onCancel={closeDraft}

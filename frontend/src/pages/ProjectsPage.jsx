@@ -474,6 +474,7 @@ function ProjectRow({
           {delay ? (
             <span className={`flag flag--report-${delay.status}`} title={delay.title}>{delay.text}</span>
           ) : null}
+          {row.status === 'blocked' ? <span className="flag flag--blocked">Blocked</span> : null}
         </span>
       </td>
       <td className="subs-col">

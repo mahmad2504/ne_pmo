@@ -13,9 +13,11 @@ from app.models import (
     ProjectGroupSection,
     ProjectResource,
     ProjectSection,
+    ProjectMilestone,
     ProjectNote,
     ProjectStatusReport,
     ProjectStatusReportImage,
+    ProjectStatusReportPdf,
     ProjectTag,
     Resource,
     ResourceCompany,
@@ -30,6 +32,14 @@ from app.report_images import (
     sniff_image,
     store_image,
 )
+from app.report_pdfs import (
+    MAX_PDFS_PER_REPORT,
+    clean_filename as clean_pdf_filename,
+    path_for_key as path_for_pdf_key,
+    read_upload as read_pdf_upload,
+    sniff_pdf,
+    store_pdf,
+)
 from app.roles import ProjectRole
 from app.schemas import (
     AssignmentPatch,
@@ -38,6 +48,8 @@ from app.schemas import (
     MoveAssignment,
     ProjectPatch,
     ProjectWrite,
+    MilestoneCreate,
+    MilestonePatch,
     NoteCreate,
     NotePatch,
     StatusReportCreate,
@@ -880,6 +892,15 @@ def _image_dict(image: ProjectStatusReportImage) -> dict:
     }
 
 
+def _pdf_dict(pdf: ProjectStatusReportPdf) -> dict:
+    return {
+        "id": pdf.id,
+        "filename": pdf.filename,
+        "content_type": pdf.content_type,
+        "size": pdf.size,
+    }
+
+
 def _report_dict(report: ProjectStatusReport) -> dict:
     sub_name = None if report.sub_project is None else report.sub_project.name
     return {
@@ -890,6 +911,7 @@ def _report_dict(report: ProjectStatusReport) -> dict:
         "sub_project_id": report.sub_project_id,
         "sub_project_name": sub_name,
         "images": [_image_dict(image) for image in report.images],
+        "pdfs": [_pdf_dict(pdf) for pdf in report.pdfs],
         "created_at": report.created_at,
         "updated_at": report.updated_at,
     }
@@ -938,6 +960,7 @@ def list_status_reports(db: Session, project_id: int, limit: int | None, offset:
             .where(ProjectStatusReport.project_id == owner.id)
             .options(
                 selectinload(ProjectStatusReport.images),
+                selectinload(ProjectStatusReport.pdfs),
                 joinedload(ProjectStatusReport.sub_project),
             )
             .order_by(
@@ -1069,6 +1092,64 @@ def delete_status_report_image(db: Session, project_id: int, report_id: int, ima
     db.flush()
 
 
+def _require_pdf(db: Session, project_id: int, report_id: int, pdf_id: int):
+    project, report = _require_report(db, project_id, report_id)
+    pdf = db.get(ProjectStatusReportPdf, pdf_id)
+    if pdf is None or pdf.report_id != report.id:
+        raise AppError(404, "PDF not found")
+    return project, report, pdf
+
+
+def add_status_report_pdf(db: Session, project_id: int, report_id: int, upload) -> dict:
+    project, report = _require_report(db, project_id, report_id)
+    data = read_pdf_upload(upload)
+    content_type = sniff_pdf(data)
+    count = db.scalar(
+        select(func.count())
+        .select_from(ProjectStatusReportPdf)
+        .where(ProjectStatusReportPdf.report_id == report.id)
+    )
+    if count is not None and int(count) >= MAX_PDFS_PER_REPORT:
+        raise AppError(422, "A report can have at most 3 PDFs")
+    now = utcnow()
+    pdf = ProjectStatusReportPdf(
+        report_id=report.id,
+        filename=clean_pdf_filename(getattr(upload, "filename", None)),
+        content_type=content_type,
+        size=len(data),
+        storage_key=f"pending-{uuid4().hex}",
+        created_at=now,
+    )
+    db.add(pdf)
+    db.flush()
+    pdf.storage_key = store_pdf(project.id, pdf.id, data)
+    report.updated_at = now
+    project.updated_at = now
+    db.flush()
+    return _pdf_dict(pdf)
+
+
+def read_status_report_pdf(db: Session, project_id: int, report_id: int, pdf_id: int) -> dict:
+    _project, _report, pdf = _require_pdf(db, project_id, report_id, pdf_id)
+    path = path_for_pdf_key(pdf.storage_key)
+    if path is None or not path.is_file():
+        raise AppError(404, "PDF not found")
+    return {
+        "data": path.read_bytes(),
+        "content_type": pdf.content_type,
+        "filename": pdf.filename,
+    }
+
+
+def delete_status_report_pdf(db: Session, project_id: int, report_id: int, pdf_id: int) -> None:
+    project, report, pdf = _require_pdf(db, project_id, report_id, pdf_id)
+    db.delete(pdf)
+    now = utcnow()
+    report.updated_at = now
+    project.updated_at = now
+    db.flush()
+
+
 def _note_dict(note: ProjectNote) -> dict:
     return {
         "id": note.id,
@@ -1153,5 +1234,81 @@ def patch_note(db: Session, project_id: int, note_id: int, body: NotePatch) -> d
 def delete_note(db: Session, project_id: int, note_id: int) -> None:
     project, note = _require_note(db, project_id, note_id)
     db.delete(note)
+    project.updated_at = utcnow()
+    db.flush()
+
+
+def _milestone_overdue(target_date, completed: bool) -> bool:
+    return (not completed) and target_date < utcnow().date()
+
+
+def _milestone_dict(row: ProjectMilestone) -> dict:
+    return {
+        "id": row.id,
+        "project_id": row.project_id,
+        "name": row.name,
+        "target_date": row.target_date,
+        "completed": row.completed,
+        "overdue": _milestone_overdue(row.target_date, row.completed),
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+    }
+
+
+def list_milestones(db: Session, project_id: int) -> dict:
+    project = _require_project(db, project_id)
+    rows = list(
+        db.scalars(
+            select(ProjectMilestone)
+            .where(ProjectMilestone.project_id == project.id)
+            .order_by(ProjectMilestone.target_date.asc(), ProjectMilestone.id.asc())
+        ).all()
+    )
+    return {"items": [_milestone_dict(row) for row in rows], "total": len(rows)}
+
+
+def create_milestone(db: Session, project_id: int, body: MilestoneCreate) -> dict:
+    project = _require_project(db, project_id)
+    now = utcnow()
+    row = ProjectMilestone(
+        project_id=project.id,
+        name=body.name,
+        target_date=body.target_date,
+        completed=body.completed,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(row)
+    project.updated_at = now
+    db.flush()
+    return _milestone_dict(row)
+
+
+def _require_milestone(db: Session, project_id: int, milestone_id: int):
+    project = _require_project(db, project_id)
+    row = db.get(ProjectMilestone, milestone_id)
+    if row is None or row.project_id != project.id:
+        raise AppError(404, "Milestone not found")
+    return project, row
+
+
+def patch_milestone(db: Session, project_id: int, milestone_id: int, body: MilestonePatch) -> dict:
+    project, row = _require_milestone(db, project_id, milestone_id)
+    now = utcnow()
+    if "name" in body.model_fields_set:
+        row.name = body.name
+    if "target_date" in body.model_fields_set:
+        row.target_date = body.target_date
+    if "completed" in body.model_fields_set:
+        row.completed = body.completed
+    row.updated_at = now
+    project.updated_at = now
+    db.flush()
+    return _milestone_dict(row)
+
+
+def delete_milestone(db: Session, project_id: int, milestone_id: int) -> None:
+    project, row = _require_milestone(db, project_id, milestone_id)
+    db.delete(row)
     project.updated_at = utcnow()
     db.flush()

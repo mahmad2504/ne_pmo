@@ -1,5 +1,6 @@
 import io
 import json
+import shutil
 import tarfile
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from app.services.backup import (
     destination_for,
     import_archive,
     replace_report_images,
+    replace_report_pdfs,
     spool_upload,
     validate_archive,
 )
@@ -28,7 +30,7 @@ def _add_dir(tar: tarfile.TarFile, name: str) -> None:
     tar.addfile(info)
 
 
-def write_backup(path: Path, manifest: dict | None, *, traversal: str | None = None) -> None:
+def write_backup(path: Path, manifest: dict | None, *, traversal: str | None = None, pdfs: bool = False) -> None:
     with tarfile.open(path, "w:gz") as tar:
         if manifest is not None:
             _add_bytes(tar, "manifest.json", json.dumps(manifest).encode())
@@ -36,17 +38,24 @@ def write_backup(path: Path, manifest: dict | None, *, traversal: str | None = N
         _add_bytes(tar, "keycloak.dump", b"keycloak")
         _add_dir(tar, "report-images")
         _add_bytes(tar, "report-images/shot.png", b"png")
+        if pdfs:
+            _add_dir(tar, "report-pdfs")
+            _add_dir(tar, "report-pdfs/1")
+            _add_bytes(tar, "report-pdfs/1/2.pdf", b"%PDF-")
         if traversal:
             _add_bytes(tar, traversal, b"nope")
 
 
-def write_data_copy(path: Path, *, extra: str | None = None) -> None:
+def write_data_copy(path: Path, *, extra: str | None = None, pdfs: bool = False) -> None:
     with tarfile.open(path, "w:gz") as tar:
         _add_dir(tar, "data")
         _add_dir(tar, "data/postgres")
         _add_bytes(tar, "data/postgres/PG_VERSION", b"17\n")
         _add_dir(tar, "data/report-images")
         _add_bytes(tar, "data/report-images/86/1.png", b"png")
+        if pdfs:
+            _add_dir(tar, "data/report-pdfs")
+            _add_bytes(tar, "data/report-pdfs/86/1.pdf", b"%PDF-")
         if extra:
             _add_bytes(tar, extra, b"nope")
 
@@ -174,6 +183,73 @@ def test_replace_images_keeps_files_when_prepare_fails(tmp_path, monkeypatch):
     with pytest.raises(AppError):
         replace_report_images(extracted)
     assert (root / "old.txt").read_text(encoding="utf-8") == "old"
+
+
+def test_archive_without_pdfs_still_valid(tmp_path):
+    archive = tmp_path / "backup.tar.gz"
+    write_backup(archive, {"format": "ne-pmo-backup", "version": 1})
+    extracted = validate_archive(archive)
+    try:
+        assert (extracted / "report-images").is_dir()
+        assert not (extracted / "report-pdfs").exists()
+    finally:
+        shutil.rmtree(extracted, ignore_errors=True)
+
+
+def test_archive_with_pdfs_is_valid(tmp_path):
+    archive = tmp_path / "backup.tar.gz"
+    write_backup(archive, {"format": "ne-pmo-backup", "version": 1}, pdfs=True)
+    assert archive_kind(archive) == "dump"
+    extracted = validate_archive(archive)
+    try:
+        assert (extracted / "report-pdfs" / "1" / "2.pdf").read_bytes() == b"%PDF-"
+    finally:
+        shutil.rmtree(extracted, ignore_errors=True)
+
+
+def test_data_copy_allows_report_pdfs(tmp_path):
+    archive = tmp_path / "copy.tar.gz"
+    write_data_copy(archive, pdfs=True)
+    assert archive_kind(archive) == "copy"
+
+
+def test_replace_pdfs_clears_when_backup_has_none(tmp_path, monkeypatch):
+    root = tmp_path / "pdfs"
+    root.mkdir()
+    (root / "old.pdf").write_bytes(b"%PDF-old")
+    monkeypatch.setenv("REPORT_PDFS_DIR", str(root))
+    extracted = tmp_path / "extracted"
+    extracted.mkdir()
+    replace_report_pdfs(extracted)
+    assert root.is_dir()
+    assert list(root.iterdir()) == []
+
+
+def test_replace_pdfs_keeps_files_when_prepare_fails(tmp_path, monkeypatch):
+    root = tmp_path / "pdfs"
+    root.mkdir()
+    (root / "old.pdf").write_bytes(b"old")
+    monkeypatch.setenv("REPORT_PDFS_DIR", str(root))
+    extracted = tmp_path / "extracted"
+    extracted.mkdir()
+    (extracted / "report-pdfs").write_text("nope", encoding="utf-8")
+    with pytest.raises(AppError):
+        replace_report_pdfs(extracted)
+    assert (root / "old.pdf").read_bytes() == b"old"
+
+
+def test_replace_pdfs_swaps_after_prepare(tmp_path, monkeypatch):
+    root = tmp_path / "pdfs"
+    root.mkdir()
+    (root / "old.pdf").write_bytes(b"old")
+    monkeypatch.setenv("REPORT_PDFS_DIR", str(root))
+    extracted = tmp_path / "extracted"
+    incoming = extracted / "report-pdfs" / "4"
+    incoming.mkdir(parents=True)
+    (incoming / "9.pdf").write_bytes(b"%PDF-")
+    replace_report_pdfs(extracted)
+    assert (root / "4" / "9.pdf").read_bytes() == b"%PDF-"
+    assert not (root / "old.pdf").exists()
 
 
 def test_replace_images_swaps_after_prepare(tmp_path, monkeypatch):

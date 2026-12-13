@@ -14,6 +14,7 @@ PROJECT_ROLES: list[tuple[str, str]] = [
 LIFECYCLE: list[tuple[str, str]] = [
     ("assessment", "Assessment"),
     ("in_progress", "In Progress"),
+    ("blocked", "Blocked"),
     ("closing", "Closing"),
     ("completed", "Completed"),
 ]
@@ -32,6 +33,7 @@ class ProjectRole(str, Enum):
 class Lifecycle(str, Enum):
     assessment = "assessment"
     in_progress = "in_progress"
+    blocked = "blocked"
     closing = "closing"
     completed = "completed"
 

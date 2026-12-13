@@ -21,6 +21,7 @@ from sqlalchemy.engine.url import make_url
 from app.database import database_url, dispose_engine, resume_connections, suspend_connections
 from app.errors import AppError
 from app.report_images import images_root
+from app.report_pdfs import pdfs_root
 
 FORMAT = "ne-pmo-backup"
 VERSION = 1
@@ -79,9 +80,10 @@ def export_archive() -> tuple[Path, Callable[[], None]]:
         _dump(settings, settings["app_db"], work / "pm.dump")
         _dump(settings, settings["keycloak_db"], work / "keycloak.dump")
         _copy_tree(images_root(), work / "report-images")
+        _copy_tree(pdfs_root(), work / "report-pdfs")
         archive = work / archive_name(when)
         with tarfile.open(archive, "w:gz") as tar:
-            for name in ("manifest.json", "pm.dump", "keycloak.dump", "report-images"):
+            for name in ("manifest.json", "pm.dump", "keycloak.dump", "report-images", "report-pdfs"):
                 tar.add(work / name, arcname=name, recursive=True)
     except Exception:
         shutil.rmtree(work, ignore_errors=True)
@@ -131,6 +133,7 @@ def import_archive(upload: Path) -> str:
                 AppError(500, "Could not restore the workspace. Try the import again."),
             )
             replace_report_images(extracted)
+            replace_report_pdfs(extracted)
             _restore_database(
                 settings,
                 settings["keycloak_db"],
@@ -175,7 +178,7 @@ def _is_data_copy(members: list[tarfile.TarInfo]) -> bool:
             if not member.isdir():
                 return False
             continue
-        if len(parts) < 2 or parts[0] != "data" or parts[1] not in {"postgres", "report-images"}:
+        if len(parts) < 2 or parts[0] != "data" or parts[1] not in {"postgres", "report-images", "report-pdfs"}:
             return False
         if parts == ["data", "postgres", "PG_VERSION"] and member.isfile():
             saw_version = True
@@ -204,11 +207,16 @@ def _import_data_copy(upload: Path, settings: dict) -> str:
     try:
         staged = extracted / "data" / "postgres"
         images = extracted / "data" / "report-images"
+        pdfs = extracted / "data" / "report-pdfs"
         if not (staged / "PG_VERSION").is_file() or not images.is_dir():
+            raise AppError(400, "Backup archive is not valid.")
+        if pdfs.exists() and not pdfs.is_dir():
             raise AppError(400, "Backup archive is not valid.")
         shim = extracted / "shim"
         shim.mkdir()
         shutil.move(images, shim / "report-images")
+        if pdfs.is_dir():
+            shutil.move(pdfs, shim / "report-pdfs")
         suspend_connections()
         try:
             _service("keycloak", "stop")
@@ -227,6 +235,7 @@ def _import_data_copy(upload: Path, settings: dict) -> str:
                     _service_quiet("postgres", "start")
                     raise
                 replace_report_images(shim)
+                replace_report_pdfs(shim)
                 _service("keycloak", "start")
             except Exception:
                 _service_quiet("postgres", "start")
@@ -267,7 +276,7 @@ def member_allowed(name: str) -> bool:
     top = parts[0]
     if top in _ROOT_FILES:
         return len(parts) == 1
-    return top == "report-images"
+    return top in {"report-images", "report-pdfs"}
 
 
 def destination_for(dest: Path, relative: Path) -> Path:
@@ -293,6 +302,38 @@ def replace_report_images(extracted: Path) -> None:
         shutil.rmtree(staged, ignore_errors=True)
         raise
     previous = Path(tempfile.mkdtemp(prefix="ne-pmo-images-prev-"))
+    try:
+        if any(root.iterdir()):
+            _copy_tree(root, previous)
+        _clear_children(root)
+        try:
+            _copy_tree(staged, root)
+        except Exception:
+            _clear_children(root)
+            if any(previous.iterdir()):
+                _copy_tree(previous, root)
+            raise
+    finally:
+        shutil.rmtree(staged, ignore_errors=True)
+        shutil.rmtree(previous, ignore_errors=True)
+
+
+def replace_report_pdfs(extracted: Path) -> None:
+    """Replace live PDFs when the archive has them. An older archive clears them."""
+    incoming = extracted / "report-pdfs"
+    root = pdfs_root()
+    if incoming.exists() and not incoming.is_dir():
+        raise AppError(400, "Backup archive is not valid.")
+    if not incoming.is_dir():
+        _clear_children(root)
+        return
+    staged = Path(tempfile.mkdtemp(prefix="ne-pmo-pdfs-"))
+    try:
+        _copy_tree(incoming, staged)
+    except Exception:
+        shutil.rmtree(staged, ignore_errors=True)
+        raise
+    previous = Path(tempfile.mkdtemp(prefix="ne-pmo-pdfs-prev-"))
     try:
         if any(root.iterdir()):
             _copy_tree(root, previous)
@@ -348,7 +389,7 @@ def _copy_member_allowed(member: tarfile.TarInfo) -> bool:
         return False
     if parts == ["data"]:
         return member.isdir()
-    return len(parts) >= 2 and parts[0] == "data" and parts[1] in {"postgres", "report-images"}
+    return len(parts) >= 2 and parts[0] == "data" and parts[1] in {"postgres", "report-images", "report-pdfs"}
 
 
 def _extract_copy(archive: Path) -> Path:

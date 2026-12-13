@@ -190,6 +190,19 @@ export const deleteStatusReportImage = (projectId, reportId, imageId) => api(
   `/api/projects/${projectId}/status-reports/${reportId}/images/${imageId}`,
   { method: 'DELETE' },
 );
+export const uploadStatusReportPdf = (projectId, reportId, file) => {
+  const form = new FormData();
+  form.append('file', file);
+  return api(`/api/projects/${projectId}/status-reports/${reportId}/pdfs`, { method: 'POST', body: form });
+};
+export const fetchStatusReportPdf = (projectId, reportId, pdfId) => api(
+  `/api/projects/${projectId}/status-reports/${reportId}/pdfs/${pdfId}`,
+  { responseType: 'blob' },
+);
+export const deleteStatusReportPdf = (projectId, reportId, pdfId) => api(
+  `/api/projects/${projectId}/status-reports/${reportId}/pdfs/${pdfId}`,
+  { method: 'DELETE' },
+);
 export const listNotes = (projectId, { limit, offset } = {}) => {
   const query = new URLSearchParams();
   if (limit) query.set('limit', String(limit));
@@ -200,6 +213,10 @@ export const listNotes = (projectId, { limit, offset } = {}) => {
 export const createNote = (projectId, body) => api(`/api/projects/${projectId}/notes`, { method: 'POST', body: JSON.stringify(body) });
 export const updateNote = (projectId, noteId, body) => api(`/api/projects/${projectId}/notes/${noteId}`, { method: 'PATCH', body: JSON.stringify(body) });
 export const deleteNote = (projectId, noteId) => api(`/api/projects/${projectId}/notes/${noteId}`, { method: 'DELETE' });
+export const listMilestones = (projectId) => api(`/api/projects/${projectId}/milestones`);
+export const createMilestone = (projectId, body) => api(`/api/projects/${projectId}/milestones`, { method: 'POST', body: JSON.stringify(body) });
+export const updateMilestone = (projectId, milestoneId, body) => api(`/api/projects/${projectId}/milestones/${milestoneId}`, { method: 'PATCH', body: JSON.stringify(body) });
+export const deleteMilestone = (projectId, milestoneId) => api(`/api/projects/${projectId}/milestones/${milestoneId}`, { method: 'DELETE' });
 
 export const listTags = () => api('/api/tags');
 export const createTag = (body) => api('/api/tags', { method: 'POST', body: JSON.stringify(body) });

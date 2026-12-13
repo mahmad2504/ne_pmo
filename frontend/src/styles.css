@@ -550,6 +550,12 @@ input[type="checkbox"], input[type="radio"] {
 .sub-activity-form label { display: flex; flex-direction: column; gap: 0.25rem; flex: 1 1 12rem; }
 .sub-activity-form .modal__error,
 .sub-activity-form .form-actions { flex: 1 1 100%; }
+.milestone-form .check-inline { flex: 0 0 auto; align-self: center; }
+.milestone-table .date-col,
+.milestone-table .done-col { white-space: nowrap; }
+.milestone-table .done-col { width: 1%; }
+.milestone-table .done-col input { width: auto; min-width: 0; }
+.milestone-table .name-cell { display: inline-flex; align-items: center; gap: 0.45rem; }
 .sub-activity-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .sub-activity-list li { display: flex; align-items: center; gap: 0.75rem; }
 .data.sub-activity-table { table-layout: fixed; }
@@ -666,7 +672,8 @@ input[type="checkbox"], input[type="radio"] {
 }
 .flag--no-pmo,
 .flag--report-late,
-.flag--report-overdue {
+.flag--report-overdue,
+.flag--blocked {
   padding: 0.02rem 0.32rem;
   font-size: 0.52rem;
   letter-spacing: 0.03em;
@@ -677,7 +684,8 @@ input[type="checkbox"], input[type="radio"] {
   border-color: color-mix(in oklch, oklch(0.62 0.14 70) 50%, var(--border));
   background: color-mix(in oklch, oklch(0.78 0.14 85) 28%, var(--card));
 }
-.flag--report-overdue {
+.flag--report-overdue,
+.flag--blocked {
   color: var(--destructive);
   border-color: color-mix(in oklch, var(--destructive) 50%, var(--border));
   background: color-mix(in oklch, var(--destructive) 14%, var(--card));
@@ -1206,6 +1214,8 @@ input[type="checkbox"], input[type="radio"] {
 .status-text--assessment { color: var(--foreground); }
 .status-select--closing,
 .status-text--closing { color: oklch(0.45 0.1 210); }
+.status-select--blocked,
+.status-text--blocked { color: var(--destructive); }
 .status-select--completed,
 .status-text--completed { color: var(--muted-foreground); }
 .status-text--report-none { color: oklch(0.62 0 0); }
@@ -1314,6 +1324,38 @@ input[type="checkbox"], input[type="radio"] {
   cursor: pointer;
 }
 .report-images__remove:disabled { opacity: 0.5; cursor: not-allowed; }
+.report-pdfs { display: flex; flex-direction: column; align-items: flex-start; gap: 0.55rem; width: 100%; }
+.report-pdfs__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.report-pdfs__item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--background);
+}
+.report-pdfs__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.report-pdfs__size {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+}
 .report-label__count {
   margin-left: 0.35rem;
   font-weight: 700;
@@ -1629,6 +1671,8 @@ input[type="checkbox"], input[type="radio"] {
 .dark .report-tone--delay { color: oklch(0.82 0.12 75); }
 .dark .status-select--closing,
 .dark .status-text--closing { color: oklch(0.78 0.08 210); }
+.dark .status-select--blocked,
+.dark .status-text--blocked { color: var(--destructive); }
 .dark .status-text--report-none { color: oklch(0.72 0 0); }
 .dark .status-text--report-current { color: oklch(0.75 0.12 205); }
 .dark .status-text--report-today { color: oklch(0.78 0.22 145); }
@@ -1665,7 +1709,8 @@ input[type="checkbox"], input[type="radio"] {
   border-color: color-mix(in oklch, oklch(0.75 0.14 85) 50%, var(--border));
   background: color-mix(in oklch, oklch(0.72 0.12 80) 28%, var(--card));
 }
-.dark .flag--report-overdue {
+.dark .flag--report-overdue,
+.dark .flag--blocked {
   color: var(--destructive);
   border-color: color-mix(in oklch, var(--destructive) 55%, var(--border));
   background: color-mix(in oklch, var(--destructive) 22%, var(--card));

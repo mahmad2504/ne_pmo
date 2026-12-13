@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -128,6 +128,10 @@ class Project(Base):
         foreign_keys="ProjectStatusReport.project_id",
     )
     notes: Mapped[list["ProjectNote"]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+    )
+    milestones: Mapped[list["ProjectMilestone"]] = relationship(
         back_populates="project",
         cascade="all, delete-orphan",
     )
@@ -301,6 +305,11 @@ class ProjectStatusReport(Base):
         cascade="all, delete-orphan",
         order_by="ProjectStatusReportImage.id",
     )
+    pdfs: Mapped[list["ProjectStatusReportPdf"]] = relationship(
+        back_populates="report",
+        cascade="all, delete-orphan",
+        order_by="ProjectStatusReportPdf.id",
+    )
 
 
 class ProjectStatusReportImage(Base):
@@ -319,6 +328,22 @@ class ProjectStatusReportImage(Base):
     report: Mapped[ProjectStatusReport] = relationship(back_populates="images")
 
 
+class ProjectStatusReportPdf(Base):
+    __tablename__ = "project_status_report_pdfs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    report_id: Mapped[int] = mapped_column(
+        ForeignKey("project_status_reports.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    size: Mapped[int] = mapped_column(Integer, nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    report: Mapped[ProjectStatusReport] = relationship(back_populates="pdfs")
+
+
 class ProjectNote(Base):
     __tablename__ = "project_notes"
 
@@ -331,6 +356,22 @@ class ProjectNote(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     project: Mapped[Project] = relationship(back_populates="notes")
+
+
+class ProjectMilestone(Base):
+    __tablename__ = "project_milestones"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    target_date: Mapped[date] = mapped_column(Date, nullable=False)
+    completed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    project: Mapped[Project] = relationship(back_populates="milestones")
 
 
 Index("uq_departments_name_ci", func.lower(Department.name), unique=True)
