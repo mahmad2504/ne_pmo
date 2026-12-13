@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   archiveProject,
   createProject,
@@ -7,12 +7,19 @@ import {
   createProjectSection,
   deleteAllSection,
   deleteProjectSection,
+  deleteStatusReport,
+  deleteStatusReportImage,
+  deleteStatusReportPdf,
   getProject,
   getResource,
   listAllSections,
   listLifecycle,
   listProjects,
+  listStatusReports,
   listTags,
+  updateStatusReport,
+  uploadStatusReportImage,
+  uploadStatusReportPdf,
   moveAllSection,
   moveProjectSection,
   setAllSection,
@@ -21,9 +28,10 @@ import {
 } from '../api.js';
 import ChoiceCombobox from '../components/ViewCombobox.jsx';
 import ExportReportsDialog from './ExportReportsDialog.jsx';
+import { StatusReportDialog } from './ProjectReports.jsx';
 import ProjectUsersDialog, { UsersButton } from './ProjectUsersDialog.jsx';
 import SubActivityDialog from './SubActivityDialog.jsx';
-import { isDelayedReport, pmoReportStatus, reportDelayLabel } from './reportTone.js';
+import { currentReportLink, currentScopeReports, isDelayedReport, pmoReportStatus, reportDelayLabel } from './reportTone.js';
 
 const emptyForm = {
   name: '',
@@ -130,6 +138,37 @@ function DragHandle({ name, onDragStart, onDragEnd }) {
         <circle cx="15" cy="18" r="1.4" fill="currentColor" />
       </svg>
     </div>
+  );
+}
+
+function ReportIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" d="M7 3.5h7l5 5V20.5H7z" />
+      <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" d="M14 3.5V9h5" />
+      <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" d="M9.5 13h5M9.5 16.5h5" />
+    </svg>
+  );
+}
+
+function ViewsIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" d="M12 3.5 20 8 12 12.5 4 8Z" />
+      <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" d="M4 12 12 16.5 20 12" />
+      <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" d="M4 16 12 20.5 20 16" />
+    </svg>
+  );
+}
+
+function ActivitiesIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="4.5" cy="6" r="1.6" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" d="M9 6h11" />
+      <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" d="M4.5 8.2V18M4.5 12H8.5M4.5 18H8.5" />
+      <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" d="M10.5 12H20M10.5 18H20" />
+    </svg>
   );
 }
 
@@ -419,6 +458,200 @@ function SectionMenu({ menu, sections, onPick, onClose }) {
   );
 }
 
+const REPORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function scopeReportLabel(report) {
+  const day = String(report?.created_at || '').slice(0, 10);
+  let date = day;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    const [year, month, dateNum] = day.split('-').map(Number);
+    date = `${dateNum} ${REPORT_MONTHS[month - 1]} ${year}`;
+  }
+  const scope = report?.sub_project_id == null
+    ? 'Whole project'
+    : (report.sub_project_name || 'Sub-activity');
+  return date ? `${date} · ${scope}` : scope;
+}
+
+function ReportMenu({ menu, onPick, onClose }) {
+  const panelRef = useRef(null);
+  const [pos, setPos] = useState({ x: menu.x, y: menu.y });
+  const reports = menu.reports || [];
+
+  useEffect(() => {
+    const node = panelRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    const pad = 8;
+    const x = menu.x + rect.width > window.innerWidth - pad
+      ? Math.max(pad, window.innerWidth - rect.width - pad)
+      : menu.x;
+    const y = menu.y + rect.height > window.innerHeight - pad
+      ? Math.max(pad, window.innerHeight - rect.height - pad)
+      : menu.y;
+    setPos({ x, y });
+  }, [menu.x, menu.y, reports]);
+
+  useEffect(() => {
+    function onKey(event) {
+      if (event.key === 'Escape') onClose();
+    }
+    function onPointer(event) {
+      if (event.target instanceof Element && event.target.closest('[data-report-toggle]')) return;
+      if (panelRef.current && !panelRef.current.contains(event.target)) onClose();
+    }
+    function onScroll() {
+      onClose();
+    }
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onPointer);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onPointer);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      ref={panelRef}
+      className="section-menu section-menu--reports"
+      role="menu"
+      aria-label={`Status reports for ${menu.name}`}
+      style={{ left: pos.x, top: pos.y }}
+    >
+      {reports.map((report) => (
+        <button
+          key={report.id}
+          type="button"
+          role="menuitem"
+          className="section-menu__item"
+          onClick={() => onPick(report)}
+        >
+          {scopeReportLabel(report)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ViewsMenu({ menu, currentViewId, onPick, onClose }) {
+  const panelRef = useRef(null);
+  const [pos, setPos] = useState({ x: menu.x, y: menu.y });
+  const groups = menu.groups || [];
+
+  useEffect(() => {
+    const node = panelRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    const pad = 8;
+    const x = menu.x + rect.width > window.innerWidth - pad
+      ? Math.max(pad, window.innerWidth - rect.width - pad)
+      : menu.x;
+    const y = menu.y + rect.height > window.innerHeight - pad
+      ? Math.max(pad, window.innerHeight - rect.height - pad)
+      : menu.y;
+    setPos({ x, y });
+  }, [menu.x, menu.y, groups]);
+
+  useEffect(() => {
+    function onKey(event) {
+      if (event.key === 'Escape') onClose();
+    }
+    function onPointer(event) {
+      if (event.target instanceof Element && event.target.closest('[data-views-toggle]')) return;
+      if (panelRef.current && !panelRef.current.contains(event.target)) onClose();
+    }
+    function onScroll() {
+      onClose();
+    }
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onPointer);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onPointer);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      ref={panelRef}
+      className="section-menu"
+      role="menu"
+      aria-label={`Views for ${menu.name}`}
+      style={{ left: pos.x, top: pos.y }}
+    >
+      {groups.length === 0 ? <p className="section-menu__empty muted">Not in a view</p> : groups.map((group) => {
+        const current = String(group.id) === String(currentViewId ?? '');
+        return (
+          <button
+            key={group.id}
+            type="button"
+            role="menuitem"
+            className={current ? 'section-menu__item section-menu__item--current' : 'section-menu__item'}
+            onClick={() => onPick(group.id)}
+          >
+            {group.name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function SubsPopover({ menu, onEnter, onLeave, onClose }) {
+  const panelRef = useRef(null);
+  const [pos, setPos] = useState({ x: menu.x, y: menu.y });
+
+  useLayoutEffect(() => {
+    const node = panelRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    const pad = 8;
+    let x = menu.x;
+    let y = menu.y;
+    if (x + rect.width > window.innerWidth - pad) {
+      x = Math.max(pad, window.innerWidth - rect.width - pad);
+    }
+    if (y + rect.height > window.innerHeight - pad) {
+      const above = menu.anchorTop - rect.height - 4;
+      y = above >= pad ? above : Math.max(pad, window.innerHeight - rect.height - pad);
+    }
+    setPos({ x, y });
+  }, [menu]);
+
+  useEffect(() => {
+    function onScroll(event) {
+      if (panelRef.current && panelRef.current.contains(event.target)) return;
+      onClose();
+    }
+    window.addEventListener('scroll', onScroll, true);
+    return () => window.removeEventListener('scroll', onScroll, true);
+  }, [onClose]);
+
+  return (
+    <div
+      ref={panelRef}
+      id="subs-popover"
+      className="subs-popover"
+      role="tooltip"
+      aria-label={`Sub-activities for ${menu.name}`}
+      style={{ left: pos.x, top: pos.y }}
+      onMouseEnter={onEnter}
+      onMouseLeave={onLeave}
+    >
+      <ul>
+        {menu.activities.map((item) => (
+          <li key={item.id}>{item.name}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function ProjectRow({
   row,
   canEdit,
@@ -428,7 +661,15 @@ function ProjectRow({
   onOpenMenu,
   labelFor,
   onOpen,
+  onOpenReport,
+  reportOpen,
+  reportBusy,
   onOpenUsers,
+  onOpenViews,
+  viewsOpen,
+  subsOpen,
+  onShowSubs,
+  onHideSubs,
   onArchive,
   onDragStart,
   onDragEnd,
@@ -436,7 +677,12 @@ function ProjectRow({
   const noPmo = !row.reports_with_pmo;
   const reportStatus = noPmo ? '' : pmoReportStatus(row);
   const delay = reportDelayLabel(row);
+  const reportLink = currentReportLink(row);
   const isSub = Boolean(row.parent_id);
+  const subActivities = row.sub_activities || [];
+  const subLabel = row.sub_activity_count === 1
+    ? '1 sub-activity'
+    : `${row.sub_activity_count} sub-activities`;
   const rowClass = [
     noPmo ? 'project-row--no-pmo' : (reportStatus ? `project-row--report-${reportStatus}` : ''),
     isSub ? 'project-row--sub' : '',
@@ -470,22 +716,33 @@ function ProjectRow({
       <td className="name-col">
         <span className="name-cell">
           <button type="button" className="link project-name" onClick={() => onOpen(row.id)}>{row.name}</button>
-          {noPmo ? <span className="flag flag--no-pmo" title="Not reporting with PMO">No PMO</span> : null}
-          {delay ? (
-            <span className={`flag flag--report-${delay.status}`} title={delay.title}>{delay.text}</span>
-          ) : null}
           {row.status === 'blocked' ? <span className="flag flag--blocked">Blocked</span> : null}
         </span>
       </td>
       <td className="subs-col">
         {row.sub_activity_count > 0 ? (
-          row.sub_activity_count === 1 ? '1 sub-activity' : `${row.sub_activity_count} sub-activities`
-        ) : (
-          <span className="muted">—</span>
-        )}
+          subActivities.length > 0 ? (
+            <span
+              className={subsOpen ? 'subs-count subs-count--open' : 'subs-count'}
+              title={subLabel}
+              aria-label={subLabel}
+              aria-describedby={subsOpen ? 'subs-popover' : undefined}
+              onMouseEnter={(event) => onShowSubs(row, event.currentTarget)}
+              onMouseLeave={onHideSubs}
+            >
+              <ActivitiesIcon />
+              <span>{row.sub_activity_count}</span>
+            </span>
+          ) : (
+            <span className="subs-count subs-count--static" title={subLabel} aria-label={subLabel}>
+              <ActivitiesIcon />
+              <span>{row.sub_activity_count}</span>
+            </span>
+          )
+        ) : null}
       </td>
       <td className="desc-cell" title={row.description || undefined}>
-        {row.description ? <div className="desc-clamp">{row.description}</div> : <span className="muted">—</span>}
+        {row.description ? <div className="desc-clamp">{row.description}</div> : <span className="muted">No description</span>}
       </td>
       <td className="people-col">
         <UsersButton count={row.resource_count ?? row.assignment_count} onClick={() => onOpenUsers(row)} />
@@ -495,6 +752,42 @@ function ProjectRow({
           <span className={`status-text status-text--${row.status}${noPmo ? ' status-text--report-none' : (reportStatus ? ` status-text--report-${reportStatus}` : '')}`}>{labelFor(row.status)}</span>
           {row.archived ? <span className="flag">Archived</span> : null}
         </span>
+      </td>
+      <td className="views-col">
+        <button
+          type="button"
+          className="btn btn--ghost btn--icon"
+          title="Views"
+          aria-label={`Views for ${row.name}`}
+          aria-haspopup="menu"
+          aria-expanded={viewsOpen}
+          data-views-toggle=""
+          onClick={(event) => onOpenViews(row, event.currentTarget)}
+        >
+          <ViewsIcon />
+        </button>
+      </td>
+      <td className="report-col">
+        {reportLink ? (
+          <button
+            type="button"
+            className={`report-link status-text--report-${reportLink.status}`}
+            title={reportLink.title}
+            aria-label={`${canEdit ? 'Edit' : 'View'} status report for ${row.name}`}
+            aria-haspopup="menu"
+            aria-expanded={reportOpen}
+            data-report-project={row.id}
+            data-report-toggle=""
+            disabled={reportBusy}
+            onClick={(event) => onOpenReport(row, event.currentTarget)}
+          >
+            <ReportIcon />
+          </button>
+        ) : noPmo ? (
+          <span className="flag flag--no-pmo" title="Not reporting with PMO">No PMO</span>
+        ) : delay ? (
+          <span className={`flag flag--report-${delay.status}`} title={delay.title}>{delay.text}</span>
+        ) : null}
       </td>
       {canEdit ? (
         <td className="archive-col">
@@ -551,13 +844,23 @@ export default function ProjectsPage({
   const [draggingId, setDraggingId] = useState(null);
   const [dropKey, setDropKey] = useState(null);
   const [sectionMenu, setSectionMenu] = useState(null);
+  const [viewsMenu, setViewsMenu] = useState(null);
+  const [subsMenu, setSubsMenu] = useState(null);
   const [loading, setLoading] = useState(true);
   const [usersProject, setUsersProject] = useState(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [delayedOnly, setDelayedOnly] = useState(false);
   const [editingSub, setEditingSub] = useState(null);
+  const [reportView, setReportView] = useState(null);
+  const [reportMenu, setReportMenu] = useState(null);
+  const [reportBusyId, setReportBusyId] = useState(null);
   const [person, setPerson] = useState(null);
   const requestId = useRef(0);
+  const reportRequest = useRef(0);
+  const reportScrollY = useRef(null);
+  const reportTriggerRef = useRef(null);
+  const reportTriggerId = useRef(null);
+  const subsHideTimer = useRef(null);
   const dialogRef = useRef(null);
   const closingRef = useRef(false);
   const viewDialogRef = useRef(null);
@@ -576,7 +879,12 @@ export default function ProjectsPage({
 
   useEffect(() => {
     setSectionMenu(null);
+    setViewsMenu(null);
+    setSubsMenu(null);
   }, [openGroupId, allMode]);
+  useEffect(() => () => {
+    if (subsHideTimer.current != null) window.clearTimeout(subsHideTimer.current);
+  }, []);
   const showSets = viewSets.length > 0 && !resourceId;
   const visibleGroups = !showSets || setId === 'all'
     ? groups
@@ -1011,6 +1319,188 @@ export default function ProjectsPage({
     }
   }
 
+  async function openOwnReport(row, trigger) {
+    if (reportMenu?.projectId === row.id) {
+      setReportMenu(null);
+      return;
+    }
+    reportScrollY.current = window.scrollY;
+    reportTriggerRef.current = trigger ?? null;
+    reportTriggerId.current = row.id;
+    const request = reportRequest.current + 1;
+    reportRequest.current = request;
+    setReportMenu(null);
+    setReportView(null);
+    setReportBusyId(row.id);
+    try {
+      const reportsPromise = listStatusReports(row.id);
+      const detailPromise = canEdit
+        ? getProject(row.id).then((detail) => detail.sub_projects || []).catch(() => [])
+        : Promise.resolve([]);
+      const [data, subProjects] = await Promise.all([reportsPromise, detailPromise]);
+      if (reportRequest.current !== request) return;
+      const reports = currentScopeReports(row, data.items || []);
+      if (reports.length === 0) {
+        setReportView({
+          projectId: row.id,
+          report: null,
+          subProjects: [],
+          error: 'Status report not found.',
+          busy: false,
+        });
+        return;
+      }
+      if (reports.length === 1) {
+        setReportView({ projectId: row.id, report: reports[0], subProjects, error: '', busy: false });
+        return;
+      }
+      reportScrollY.current = null;
+      const button = document.querySelector(`[data-report-project="${row.id}"]`);
+      const anchor = button instanceof HTMLElement ? button : trigger;
+      const rect = anchor?.getBoundingClientRect?.();
+      setReportMenu({
+        projectId: row.id,
+        name: row.name,
+        reports,
+        subProjects,
+        x: rect ? rect.left : 0,
+        y: rect ? rect.bottom + 4 : 0,
+      });
+    } catch (err) {
+      if (reportRequest.current !== request) return;
+      setReportView({
+        projectId: row.id,
+        report: null,
+        subProjects: [],
+        error: err.message || 'Could not load the status report.',
+        busy: false,
+      });
+    } finally {
+      if (reportRequest.current === request) setReportBusyId(null);
+    }
+  }
+
+  function openMenuReport(report) {
+    const menu = reportMenu;
+    if (!menu) return;
+    reportScrollY.current = window.scrollY;
+    setReportMenu(null);
+    setReportView({
+      projectId: menu.projectId,
+      report,
+      subProjects: menu.subProjects || [],
+      error: '',
+      busy: false,
+    });
+  }
+
+  async function saveOwnReport(draft) {
+    const projectId = reportView?.projectId;
+    if (!projectId) return null;
+    setReportView((current) => (current ? { ...current, busy: true, error: '' } : current));
+    const body = {
+      body: draft.body,
+      created_at: draft.created_at,
+      flag: draft.flag,
+      sub_project_id: draft.sub_project_id ?? null,
+    };
+    try {
+      const saved = await updateStatusReport(projectId, draft.id, body);
+      const removeImageIds = [...(draft.removeImageIds || [])];
+      const addImages = [...(draft.addImages || [])];
+      const removePdfIds = [...(draft.removePdfIds || [])];
+      const addPdfs = [...(draft.addPdfs || [])];
+      const uploaded = [];
+      const uploadedPdfs = [];
+      try {
+        while (removeImageIds.length) {
+          await deleteStatusReportImage(projectId, saved.id, removeImageIds[0]);
+          removeImageIds.shift();
+        }
+        while (addImages.length) {
+          uploaded.push(await uploadStatusReportImage(projectId, saved.id, addImages[0]));
+          addImages.shift();
+        }
+        while (removePdfIds.length) {
+          await deleteStatusReportPdf(projectId, saved.id, removePdfIds[0]);
+          removePdfIds.shift();
+        }
+        while (addPdfs.length) {
+          uploadedPdfs.push(await uploadStatusReportPdf(projectId, saved.id, addPdfs[0]));
+          addPdfs.shift();
+        }
+      } catch (err) {
+        await refresh();
+        setReportView((current) => (current ? { ...current, busy: false, error: err.message } : current));
+        const failure = new Error(err.message);
+        failure.savedId = saved.id;
+        failure.remainingRemoveIds = removeImageIds;
+        failure.remainingFiles = addImages;
+        failure.uploaded = uploaded;
+        failure.remainingPdfRemoveIds = removePdfIds;
+        failure.remainingPdfFiles = addPdfs;
+        failure.uploadedPdfs = uploadedPdfs;
+        throw failure;
+      }
+      await refresh();
+      return saved;
+    } catch (err) {
+      if (!err.savedId) {
+        setReportView((current) => (current ? { ...current, busy: false, error: err.message } : current));
+      }
+      throw err;
+    } finally {
+      setReportView((current) => (current ? { ...current, busy: false } : current));
+    }
+  }
+
+  async function deleteOwnReport(reportId) {
+    const projectId = reportView?.projectId;
+    if (!projectId) return;
+    setReportView((current) => (current ? { ...current, busy: true, error: '' } : current));
+    try {
+      await deleteStatusReport(projectId, reportId);
+      await refresh();
+    } catch (err) {
+      setReportView((current) => (current ? { ...current, busy: false, error: err.message } : current));
+      throw err;
+    }
+  }
+
+  function closeOwnReport() {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) active.blur();
+    reportRequest.current += 1;
+    setReportView(null);
+  }
+
+  useLayoutEffect(() => {
+    if (loading || reportMenu != null || reportBusyId != null) return undefined;
+    const y = reportScrollY.current;
+    if (reportView != null) {
+      if (y != null) window.scrollTo(0, y);
+      return undefined;
+    }
+    const trigger = reportTriggerRef.current;
+    const triggerId = reportTriggerId.current;
+    if (!trigger && triggerId == null) return undefined;
+    const focusTrigger = () => {
+      const fallback = document.querySelector(`[data-report-project="${triggerId}"]`);
+      const target = trigger?.isConnected ? trigger : fallback;
+      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+    };
+    if (y != null) window.scrollTo(0, y);
+    focusTrigger();
+    reportScrollY.current = null;
+    reportTriggerRef.current = null;
+    reportTriggerId.current = null;
+    const frame = window.requestAnimationFrame(() => {
+      if (y != null) window.scrollTo(0, y);
+      focusTrigger();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [reportView, reportMenu, reportBusyId, loading]);
+
   async function openUsers(row) {
     setError('');
     try {
@@ -1055,7 +1545,62 @@ export default function ProjectsPage({
     ))
     : [];
   const showLoose = grouped && (!listFiltered || looseRows.length > 0);
-  const columnCount = 5 + (canEdit ? 1 : 0) + (canArrange ? 1 : 0);
+  const columnCount = 7 + (canEdit ? 1 : 0) + (canArrange ? 1 : 0);
+
+  function toggleViewsMenu(row, button) {
+    setViewsMenu((current) => {
+      if (current?.projectId === row.id) return null;
+      const rect = button.getBoundingClientRect();
+      return {
+        projectId: row.id,
+        name: row.name,
+        groups: row.groups || [],
+        x: rect.left,
+        y: rect.bottom + 4,
+      };
+    });
+  }
+
+  function onPickView(viewId) {
+    setViewsMenu(null);
+    selectListedView(viewId);
+  }
+
+  function cancelSubsHide() {
+    if (subsHideTimer.current != null) {
+      window.clearTimeout(subsHideTimer.current);
+      subsHideTimer.current = null;
+    }
+  }
+
+  function showSubs(row, target) {
+    const activities = row.sub_activities || [];
+    if (activities.length === 0) return;
+    cancelSubsHide();
+    const rect = target.getBoundingClientRect();
+    setSubsMenu({
+      projectId: row.id,
+      name: row.name,
+      activities,
+      x: rect.left,
+      y: rect.bottom + 4,
+      anchorTop: rect.top,
+    });
+  }
+
+  function hideSubs() {
+    cancelSubsHide();
+    subsHideTimer.current = window.setTimeout(() => {
+      subsHideTimer.current = null;
+      setSubsMenu(null);
+    }, 150);
+  }
+
+  function closeSubs() {
+    cancelSubsHide();
+    setSubsMenu(null);
+  }
+
   const showEmpty = !loading && projects.length === 0 && (!grouped || listFiltered);
 
   function renderProject(row) {
@@ -1070,7 +1615,15 @@ export default function ProjectsPage({
         onOpenMenu={setSectionMenu}
         labelFor={labelFor}
         onOpen={row.parent_id ? () => setEditingSub(row) : onOpenProject}
+        onOpenReport={openOwnReport}
+        reportOpen={reportMenu?.projectId === row.id}
+        reportBusy={reportBusyId === row.id}
         onOpenUsers={openUsers}
+        onOpenViews={toggleViewsMenu}
+        viewsOpen={viewsMenu?.projectId === row.id}
+        subsOpen={subsMenu?.projectId === row.id}
+        onShowSubs={showSubs}
+        onHideSubs={hideSubs}
         onArchive={onArchive}
         onDragStart={onDragStartProject}
         onDragEnd={onDragEndProject}
@@ -1300,6 +1853,8 @@ export default function ProjectsPage({
               <th className="desc-cell">Description</th>
               <th className="people-col">People</th>
               <th className="status-col">Status</th>
+              <th className="views-col"><span className="sr-only">Views</span></th>
+              <th className="report-col"><span className="sr-only">Report</span></th>
               {canEdit ? <th className="archive-col"><span className="sr-only">Archive</span></th> : null}
             </tr>
           </thead>
@@ -1388,12 +1943,48 @@ export default function ProjectsPage({
         />
       ) : null}
       {exportOpen ? <ExportReportsDialog onClose={() => setExportOpen(false)} /> : null}
+      {reportView ? (
+        <StatusReportDialog
+          projectId={reportView.projectId}
+          report={reportView.report}
+          subProjects={reportView.subProjects || []}
+          error={reportView.error}
+          busy={reportView.busy}
+          canEdit={canEdit}
+          onSave={canEdit ? saveOwnReport : undefined}
+          onDelete={canEdit ? deleteOwnReport : undefined}
+          onClose={closeOwnReport}
+        />
+      ) : null}
       {sectionMenu ? (
         <SectionMenu
           menu={sectionMenu}
           sections={sections}
           onPick={onPickSection}
           onClose={() => setSectionMenu(null)}
+        />
+      ) : null}
+      {reportMenu ? (
+        <ReportMenu
+          menu={reportMenu}
+          onPick={openMenuReport}
+          onClose={() => setReportMenu(null)}
+        />
+      ) : null}
+      {viewsMenu ? (
+        <ViewsMenu
+          menu={viewsMenu}
+          currentViewId={openGroupId}
+          onPick={onPickView}
+          onClose={() => setViewsMenu(null)}
+        />
+      ) : null}
+      {subsMenu ? (
+        <SubsPopover
+          menu={subsMenu}
+          onEnter={cancelSubsHide}
+          onLeave={hideSubs}
+          onClose={closeSubs}
         />
       ) : null}
     </>

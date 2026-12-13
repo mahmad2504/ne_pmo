@@ -599,6 +599,10 @@ def test_sub_activities_inherit_project_and_share_reports(client):
     child_row = client.get(f"/api/projects/{child['id']}").json()
     assert parent["status_report_count"] == child_row["status_report_count"] == 2
     assert parent["latest_report_at"] == child_row["latest_report_at"] == whole.json()["created_at"]
+    assert parent["own_report_id"] == whole.json()["id"]
+    assert parent["own_report_at"] == whole.json()["created_at"]
+    assert child_row["own_report_id"] == activity.json()["id"]
+    assert child_row["own_report_at"] == activity.json()["created_at"]
     assert parent["assignments"][0]["project_count"] == 1
 
     grouped_rows = client.get("/api/projects", params={"group_id": group.json()["id"]}).json()
@@ -606,19 +610,42 @@ def test_sub_activities_inherit_project_and_share_reports(client):
         "Nimbus",
         "Bring-up lab",
     ]
-    assert next(row for row in grouped_rows if row["name"] == "Nimbus")["sub_activity_count"] == 1
+    nimbus = next(row for row in grouped_rows if row["name"] == "Nimbus")
+    bringup = next(row for row in grouped_rows if row["name"] == "Bring-up lab")
+    assert nimbus["sub_activity_count"] == 1
+    assert nimbus["sub_activities"] == [{"id": child["id"], "name": "Bring-up lab"}]
+    assert nimbus["own_report_id"] == whole.json()["id"]
+    assert nimbus["own_report_at"] == whole.json()["created_at"]
+    assert bringup["own_report_id"] == activity.json()["id"]
+    assert bringup["own_report_at"] == activity.json()["created_at"]
     searched = client.get("/api/projects", params={"q": "board"}).json()
     assert [row["name"] for row in searched] == [
         "Nimbus",
         "Bring-up lab",
     ]
-    assert next(row for row in searched if row["name"] == "Nimbus")["sub_activity_count"] == 1
+    nimbus_search = next(row for row in searched if row["name"] == "Nimbus")
+    assert nimbus_search["sub_activity_count"] == 1
+    assert nimbus_search["sub_activities"] == [{"id": child["id"], "name": "Bring-up lab"}]
+
+    later = client.post(
+        f"/api/projects/{project['id']}/status-reports",
+        json={"body": "Later project day", "created_at": "2026-12-11T00:00:00Z"},
+    )
+    assert later.status_code == 201, later.text
+    refreshed = client.get(f"/api/projects/{project['id']}").json()
+    still_child = client.get(f"/api/projects/{child['id']}").json()
+    assert refreshed["own_report_id"] == later.json()["id"]
+    assert refreshed["own_report_at"] == later.json()["created_at"]
+    assert refreshed["latest_report_at"] == later.json()["created_at"]
+    assert still_child["own_report_id"] == activity.json()["id"]
+    assert still_child["own_report_at"] == activity.json()["created_at"]
+    assert still_child["latest_report_at"] == later.json()["created_at"]
 
     assert client.delete(f"/api/projects/{child['id']}").status_code == 204
     remaining = client.get(f"/api/projects/{project['id']}/status-reports").json()["items"]
     referenced = next(item for item in remaining if item["body"] == "Bring-up day")
     assert referenced["sub_project_id"] is None
-    assert len(remaining) == 2
+    assert len(remaining) == 3
 
     again = client.post(
         f"/api/projects/{project['id']}/sub-projects",

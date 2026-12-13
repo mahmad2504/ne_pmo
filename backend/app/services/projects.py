@@ -241,6 +241,61 @@ def _report_stats(db: Session, project_ids: list[int]) -> dict[int, dict]:
     return result
 
 
+def _empty_own_report() -> dict:
+    return {"own_report_id": None, "own_report_at": None}
+
+
+def _keep_newer_report(current: dict, report_id: int, created_at) -> None:
+    if created_at is None:
+        return
+    previous_at = current["own_report_at"]
+    previous_id = current["own_report_id"] or 0
+    if previous_at is None or (created_at, report_id) > (previous_at, previous_id):
+        current["own_report_id"] = report_id
+        current["own_report_at"] = created_at
+
+
+def _own_reports(db: Session, rows: list[Project]) -> dict[int, dict]:
+    """Latest report that belongs to each row.
+
+    A parent owns the newest whole-project report (sub_project_id is null).
+    A sub-activity owns the newest report tagged with its id.
+    """
+    result = {row.id: _empty_own_report() for row in rows}
+    if not rows:
+        return result
+    root_ids = [row.id for row in rows if row.parent_id is None]
+    child_ids = [row.id for row in rows if row.parent_id is not None]
+    if root_ids:
+        found = db.execute(
+            select(
+                ProjectStatusReport.project_id,
+                ProjectStatusReport.id,
+                ProjectStatusReport.created_at,
+            ).where(
+                ProjectStatusReport.project_id.in_(root_ids),
+                ProjectStatusReport.sub_project_id.is_(None),
+            )
+        ).all()
+        for project_id, report_id, created_at in found:
+            slot = result.get(project_id)
+            if slot is not None:
+                _keep_newer_report(slot, report_id, created_at)
+    if child_ids:
+        found = db.execute(
+            select(
+                ProjectStatusReport.sub_project_id,
+                ProjectStatusReport.id,
+                ProjectStatusReport.created_at,
+            ).where(ProjectStatusReport.sub_project_id.in_(child_ids))
+        ).all()
+        for sub_project_id, report_id, created_at in found:
+            slot = result.get(sub_project_id)
+            if slot is not None:
+                _keep_newer_report(slot, report_id, created_at)
+    return result
+
+
 def _contribution_rows(db: Session, project_ids: list[int]) -> dict[int, list[dict]]:
     result = {project_id: [] for project_id in project_ids}
     if not project_ids:
@@ -334,6 +389,7 @@ def _payload(
         stats = _report_stats(db, [source.id]).get(source.id, {"status_report_count": 0, "latest_report_at": None})
     if contributions is None:
         contributions = _contribution_rows(db, [source.id]).get(source.id, [])
+    own = _own_reports(db, [row]).get(row.id, _empty_own_report())
     active_count = sum(1 for item in assignments if not item["resigned"])
     return {
         "id": row.id,
@@ -349,6 +405,8 @@ def _payload(
         "resource_count": active_count,
         "status_report_count": stats["status_report_count"],
         "latest_report_at": stats["latest_report_at"],
+        "own_report_id": own["own_report_id"],
+        "own_report_at": own["own_report_at"],
         "assignments": assignments,
         "contributions": contributions,
         "groups": groups,
@@ -387,8 +445,11 @@ def _list_payload(
     assignment_count: int,
     section_name: str | None = None,
     parent_name: str | None = None,
-    sub_activity_count: int = 0,
+    sub_activities: list[dict] | None = None,
+    own: dict | None = None,
 ) -> dict:
+    report = own or _empty_own_report()
+    activities = sub_activities or []
     return {
         "id": row.id,
         "name": row.name,
@@ -403,29 +464,35 @@ def _list_payload(
         "resource_count": assignment_count,
         "status_report_count": stats["status_report_count"],
         "latest_report_at": stats["latest_report_at"],
+        "own_report_id": report["own_report_id"],
+        "own_report_at": report["own_report_at"],
         "groups": groups,
         "section_id": source.section_id,
         "section_name": section_name if source.section_id is not None else None,
         "parent_id": row.parent_id,
         "parent_name": parent_name,
-        "sub_activity_count": sub_activity_count,
+        "sub_activity_count": len(activities),
+        "sub_activities": activities,
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
 
 
-def _sub_activity_counts(db: Session, project_ids: list[int]) -> dict[int, int]:
+def _sub_activities(db: Session, project_ids: list[int]) -> dict[int, list[dict]]:
     if not project_ids:
         return {}
     found = db.execute(
-        select(Project.parent_id, func.count())
+        select(Project.id, Project.parent_id, Project.name)
         .where(Project.parent_id.in_(project_ids))
-        .group_by(Project.parent_id)
+        .order_by(func.lower(Project.name), Project.id)
     ).all()
-    return {parent_id: count for parent_id, count in found}
+    grouped: dict[int, list[dict]] = {}
+    for project_id, parent_id, name in found:
+        grouped.setdefault(parent_id, []).append({"id": project_id, "name": name})
+    return grouped
 
 
-def _list_payloads(db: Session, rows: list[Project], sub_counts: dict[int, int] | None = None) -> list[dict]:
+def _list_payloads(db: Session, rows: list[Project], sub_activities: dict[int, list[dict]] | None = None) -> list[dict]:
     parent_ids = {row.parent_id for row in rows if row.parent_id is not None}
     parents = {}
     if parent_ids:
@@ -438,6 +505,7 @@ def _list_payloads(db: Session, rows: list[Project], sub_counts: dict[int, int] 
     grouped = _group_map(db, source_ids)
     tagged = _tag_map(db, source_ids)
     stats = _report_stats(db, source_ids)
+    own_reports = _own_reports(db, rows)
     counts = _assignment_counts(db, source_ids)
     names = _section_names(db, sources)
     empty_stats = {"status_report_count": 0, "latest_report_at": None}
@@ -453,7 +521,8 @@ def _list_payloads(db: Session, rows: list[Project], sub_counts: dict[int, int] 
                 counts.get(source.id, 0),
                 names.get(source.section_id) if source.section_id is not None else None,
                 None if row.parent_id is None else source.name,
-                0 if sub_counts is None else sub_counts.get(row.id, 0),
+                [] if sub_activities is None else sub_activities.get(row.id, []),
+                own_reports.get(row.id, _empty_own_report()),
             )
         )
     return payloads
@@ -552,8 +621,8 @@ def list_projects(
     ordered = _with_family(rows, needle)
     if archived and resource_id is None:
         ordered = [row for row in ordered if row.parent_id is None]
-    sub_counts = _sub_activity_counts(db, [row.id for row in ordered if row.parent_id is None])
-    return _list_payloads(db, ordered, sub_counts)
+    sub_activities = _sub_activities(db, [row.id for row in ordered if row.parent_id is None])
+    return _list_payloads(db, ordered, sub_activities)
 
 
 def get_project(db: Session, project_id: int) -> dict:

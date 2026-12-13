@@ -4,7 +4,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.clock import as_utc, iso, utcnow
 from app.models import (
@@ -18,7 +18,7 @@ from app.models import (
     Resource,
     ViewSet,
 )
-from app.report_html import clean_report_body
+from app.report_html import clean_report_body, strip_leading_summary
 from app.roles import LIFECYCLE, ReportFlag
 
 OMITTED_STATUSES = frozenset({"assessment"})
@@ -67,7 +67,13 @@ def _stale(reported_at: datetime | None, cadence: int | None, now: datetime) -> 
 
 def _latest_reports(db: Session) -> dict[tuple[int, int | None], ProjectStatusReport]:
     latest: dict[tuple[int, int | None], ProjectStatusReport] = {}
-    for report in db.scalars(select(ProjectStatusReport)).all():
+    reports = db.scalars(
+        select(ProjectStatusReport).options(
+            selectinload(ProjectStatusReport.images),
+            selectinload(ProjectStatusReport.pdfs),
+        )
+    ).all()
+    for report in reports:
         key = (report.project_id, report.sub_project_id)
         current = latest.get(key)
         if current is None or (report.created_at, report.id) > (current.created_at, current.id):
@@ -112,9 +118,34 @@ def _status_html(body: str | None) -> str:
     if not isinstance(body, str) or not body.strip():
         return ""
     try:
-        return clean_report_body(body)
+        cleaned = clean_report_body(body)
     except ValueError:
         return ""
+    return strip_leading_summary(cleaned)
+
+
+def _attachment_rows(report: ProjectStatusReport) -> list[dict]:
+    rows = [
+        {
+            "id": image.id,
+            "filename": image.filename,
+            "kind": "image",
+            "report_id": report.id,
+            "project_id": report.project_id,
+        }
+        for image in report.images
+    ]
+    rows.extend(
+        {
+            "id": pdf.id,
+            "filename": pdf.filename,
+            "kind": "pdf",
+            "report_id": report.id,
+            "project_id": report.project_id,
+        }
+        for pdf in report.pdfs
+    )
+    return rows
 
 
 def _status_fields(
@@ -133,6 +164,7 @@ def _status_fields(
             "stale": False,
             "flag": None,
             "flag_label": None,
+            "attachments": [],
         }
     if not reports_with_pmo:
         return {
@@ -142,6 +174,7 @@ def _status_fields(
             "stale": False,
             "flag": None,
             "flag_label": None,
+            "attachments": [],
         }
     text = _status_html(report.body) if report is not None else ""
     flag = report.flag if report is not None else None
@@ -152,6 +185,7 @@ def _status_fields(
         "stale": bool(text) and _stale(report.created_at if report else None, cadence, now),
         "flag": flag if text else None,
         "flag_label": FLAG_LABELS.get(flag) if text and flag else None,
+        "attachments": _attachment_rows(report) if report is not None and text else [],
     }
 
 

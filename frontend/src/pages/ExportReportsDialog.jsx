@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { portfolioReport } from '../api.js';
+import { fetchStatusReportImage, fetchStatusReportPdf, portfolioReport } from '../api.js';
 import { portfolioFiles, selectedPortfolio } from '../portfolioReportHtml.js';
 
 function GroupCheck({ checked, indeterminate, disabled, label, onChange }) {
@@ -95,9 +95,18 @@ export default function ExportReportsDialog({ onClose }) {
     setError('');
     try {
       const chosen = selectedPortfolio(portfolio, selected);
-      const files = portfolioFiles(chosen, new Date());
+      const { files, attachments } = portfolioFiles(chosen, new Date());
       for (const file of files) {
         await writeExportFile(directory, file.name, file.html);
+      }
+      if (attachments.length) {
+        const folder = await directory.getDirectoryHandle('attachments', { create: true });
+        for (const item of attachments) {
+          const blob = item.kind === 'pdf'
+            ? await fetchStatusReportPdf(item.projectId, item.reportId, item.id)
+            : await fetchStatusReportImage(item.projectId, item.reportId, item.id);
+          await writeExportFile(folder, item.name, blob);
+        }
       }
       onClose();
     } catch (err) {

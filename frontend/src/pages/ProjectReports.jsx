@@ -100,6 +100,15 @@ function reportDraftDirty(draft, body, baseline) {
   return sanitizeReportHtml(body) !== sanitizeReportHtml(baseline.body);
 }
 
+function fieldsFromReport(report) {
+  return {
+    date: reportDateInput(report.created_at),
+    flag: report.flag || '',
+    subProjectId: report.sub_project_id ? String(report.sub_project_id) : '',
+    body: report.body || '',
+  };
+}
+
 function reportChipText(report, dateLabel) {
   if (report?.sub_project_name) return `${dateLabel} · ${report.sub_project_name}`;
   return dateLabel;
@@ -565,6 +574,118 @@ function ReportComposer({
   );
 }
 
+function ReportPendingDialog({ error = '', busy = false, onClose }) {
+  const titleId = useId();
+
+  useEffect(() => {
+    function onKeyDown(event) {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      onClose();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  function handleBackdrop(event) {
+    if (event.target !== event.currentTarget) return;
+    onClose();
+  }
+
+  return (
+    <div className="modal-backdrop" onMouseDown={handleBackdrop}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className="modal__header">
+          <h2 id={titleId}>Report</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </div>
+        <div className="modal__form">
+          {busy ? <p className="muted">Loading…</p> : null}
+          {error ? (
+            <p className="modal__error" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
+        <div className="modal__footer">
+          <div className="modal__footer-actions">
+            <button type="button" className="btn btn--ghost" onClick={onClose}>
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function StatusReportDialog({
+  projectId,
+  report,
+  error = '',
+  busy = false,
+  canEdit = false,
+  subProjects = [],
+  onClose,
+  onSave,
+  onDelete,
+}) {
+  if (!report) {
+    return <ReportPendingDialog error={error} busy={busy} onClose={onClose} />;
+  }
+  if (canEdit && onSave) {
+    return (
+      <ProjectReports
+        projectId={projectId}
+        reports={[report]}
+        latestReport={report}
+        launchReport={report}
+        subProjects={subProjects}
+        busy={busy}
+        error={error}
+        onSave={onSave}
+        onDelete={onDelete}
+        onDismiss={onClose}
+      />
+    );
+  }
+  const draft = {
+    id: report.id,
+    ...fieldsFromReport(report),
+    key: `view-${report.id}`,
+  };
+  const scopedSubs = report.sub_project_id
+    ? [{ id: report.sub_project_id, name: report.sub_project_name || 'Sub-activity' }]
+    : [];
+  return (
+    <ReportComposer
+      draft={draft}
+      busy={busy}
+      error={error}
+      readOnly
+      projectId={projectId}
+      subProjects={scopedSubs}
+      images={report.images || []}
+      pending={[]}
+      pdfs={report.pdfs || []}
+      pendingPdfs={[]}
+      onAddImages={() => {}}
+      onRemoveSaved={() => {}}
+      onRemovePending={() => {}}
+      onAddPdfs={() => {}}
+      onRemoveSavedPdf={() => {}}
+      onRemovePendingPdf={() => {}}
+      onChange={() => {}}
+      onBodyChange={() => {}}
+      onCancel={onClose}
+      onSave={() => {}}
+      copy={COPY.report}
+    />
+  );
+}
+
 export default function ProjectReports({
   variant = 'report',
   projectId,
@@ -581,20 +702,25 @@ export default function ProjectReports({
   onDelete,
   onPageChange,
   onDirtyChange,
+  launchReport = null,
+  onDismiss,
 }) {
   const copy = COPY[variant] || COPY.report;
   const plain = variant === 'note';
   const panelId = useId();
+  const launched = launchReport ? fieldsFromReport(launchReport) : null;
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(null);
-  const [baseline, setBaseline] = useState(null);
-  const [body, setBody] = useState('');
+  const [draft, setDraft] = useState(() => (
+    launched ? { id: launchReport.id, ...launched, key: `edit-${launchReport.id}` } : null
+  ));
+  const [baseline, setBaseline] = useState(launched);
+  const [body, setBody] = useState(launched?.body || '');
   const [localError, setLocalError] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [savedImages, setSavedImages] = useState([]);
+  const [savedImages, setSavedImages] = useState(launchReport?.images || []);
   const [pendingImages, setPendingImages] = useState([]);
   const [removedImageIds, setRemovedImageIds] = useState([]);
-  const [savedPdfs, setSavedPdfs] = useState([]);
+  const [savedPdfs, setSavedPdfs] = useState(launchReport?.pdfs || []);
   const [pendingPdfs, setPendingPdfs] = useState([]);
   const [removedPdfIds, setRemovedPdfIds] = useState([]);
   const canEdit = Boolean(onSave);
@@ -647,6 +773,7 @@ export default function ProjectReports({
     setBody('');
     setLocalError('');
     setConfirmingDelete(false);
+    if (onDismiss) onDismiss();
   }
 
   function replaceDraft() {
@@ -866,6 +993,38 @@ export default function ProjectReports({
   const rangeEnd = Math.min(safePage * pageSize, count);
   const showPager = count > pageSize;
 
+  const composer = draft ? (
+    <ReportComposer
+      draft={draft}
+      busy={busy}
+      readOnly={!canEdit}
+      confirmingDelete={confirmingDelete}
+      error={localError || error}
+      projectId={projectId}
+      subProjects={subProjects}
+      images={visibleImages}
+      pending={pendingImages}
+      pdfs={visiblePdfs}
+      pendingPdfs={pendingPdfs}
+      onAddImages={addImages}
+      onRemoveSaved={(imageId) => setRemovedImageIds((current) => (current.includes(imageId) ? current : [...current, imageId]))}
+      onRemovePending={removePendingImage}
+      onAddPdfs={addPdfs}
+      onRemoveSavedPdf={(pdfId) => setRemovedPdfIds((current) => (current.includes(pdfId) ? current : [...current, pdfId]))}
+      onRemovePendingPdf={removePendingPdf}
+      onChange={setDraft}
+      onBodyChange={setBody}
+      onCancel={closeDraft}
+      onSave={saveReport}
+      onDelete={canEdit && draft.id != null && onDelete ? () => setConfirmingDelete(true) : undefined}
+      onConfirmDelete={() => removeReport(draft.id)}
+      onCancelDelete={() => setConfirmingDelete(false)}
+      copy={copy}
+      plain={plain}
+    />
+  ) : null;
+  if (launchReport) return composer;
+
   return (
     <>
     <div className="subprojects project-fold">
@@ -975,36 +1134,7 @@ export default function ProjectReports({
         ) : null}
       </div>
     </div>
-    {draft ? (
-      <ReportComposer
-        draft={draft}
-        busy={busy}
-        readOnly={!canEdit}
-        confirmingDelete={confirmingDelete}
-        error={localError || error}
-        projectId={projectId}
-        subProjects={subProjects}
-        images={visibleImages}
-        pending={pendingImages}
-        pdfs={visiblePdfs}
-        pendingPdfs={pendingPdfs}
-        onAddImages={addImages}
-        onRemoveSaved={(imageId) => setRemovedImageIds((current) => (current.includes(imageId) ? current : [...current, imageId]))}
-        onRemovePending={removePendingImage}
-        onAddPdfs={addPdfs}
-        onRemoveSavedPdf={(pdfId) => setRemovedPdfIds((current) => (current.includes(pdfId) ? current : [...current, pdfId]))}
-        onRemovePendingPdf={removePendingPdf}
-        onChange={setDraft}
-        onBodyChange={setBody}
-        onCancel={closeDraft}
-        onSave={saveReport}
-        onDelete={canEdit && draft.id != null && onDelete ? () => setConfirmingDelete(true) : undefined}
-        onConfirmDelete={() => removeReport(draft.id)}
-        onCancelDelete={() => setConfirmingDelete(false)}
-        copy={copy}
-        plain={plain}
-      />
-    ) : null}
+    {composer}
     </>
   );
 }

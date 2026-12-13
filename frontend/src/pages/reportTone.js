@@ -40,6 +40,50 @@ export function pmoReportStatus(project) {
   return 'current';
 }
 
+export function currentReportLink(project) {
+  const status = pmoReportStatus(project);
+  if (status !== 'current' && status !== 'today') return null;
+  return {
+    status,
+    title: status === 'today' ? 'Status reported today' : 'Status report is current',
+  };
+}
+
+function isNewerReport(candidate, current) {
+  const candidateAt = String(candidate?.created_at || '');
+  const currentAt = String(current?.created_at || '');
+  if (candidateAt !== currentAt) return candidateAt > currentAt;
+  return (candidate?.id || 0) > (current?.id || 0);
+}
+
+export function currentScopeReports(project, items) {
+  const newest = new Map();
+  for (const item of items || []) {
+    if (!item) continue;
+    const key = item.sub_project_id == null ? 'whole' : String(item.sub_project_id);
+    const previous = newest.get(key);
+    if (!previous || isNewerReport(item, previous)) newest.set(key, item);
+  }
+  const current = [];
+  for (const report of newest.values()) {
+    const status = pmoReportStatus({ ...project, latest_report_at: report.created_at });
+    if (status === 'current' || status === 'today') current.push(report);
+  }
+  current.sort((left, right) => {
+    const leftWhole = left.sub_project_id == null ? 0 : 1;
+    const rightWhole = right.sub_project_id == null ? 0 : 1;
+    if (leftWhole !== rightWhole) return leftWhole - rightWhole;
+    const name = String(left.sub_project_name || '').localeCompare(
+      String(right.sub_project_name || ''),
+      undefined,
+      { sensitivity: 'base' },
+    );
+    if (name) return name;
+    return (left.id || 0) - (right.id || 0);
+  });
+  return current;
+}
+
 export function isDelayedReport(project) {
   const status = pmoReportStatus(project);
   return status === 'late' || status === 'overdue';

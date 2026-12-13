@@ -879,6 +879,11 @@ class ContributionOut(APIModel):
     highlights: str | None
 
 
+class SubActivityRef(APIModel):
+    id: int
+    name: str
+
+
 class SubProjectSummary(APIModel):
     id: int
     name: str
@@ -900,12 +905,15 @@ class ProjectListItem(APIModel):
     resource_count: int
     status_report_count: int
     latest_report_at: UtcOpt = None
+    own_report_id: int | None = None
+    own_report_at: UtcOpt = None
     groups: list[ProjectGroupRef]
     section_id: int | None = None
     section_name: str | None = None
     parent_id: int | None = None
     parent_name: str | None = None
     sub_activity_count: int = 0
+    sub_activities: list[SubActivityRef] = Field(default_factory=list)
     created_at: Utc
     updated_at: Utc
 

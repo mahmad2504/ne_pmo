@@ -356,6 +356,8 @@ const REPORT_STYLE = `
     .desc-lead.is-open { max-height: none; overflow: visible; }
     .desc-copy { white-space: pre-wrap; }
     .status-week-note { margin: 8px 0 0; font-size: 12px; font-weight: 400; }
+    .status-files { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
+    .status-files a { color: #1d4ed8; }
     .work-risk-mark { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
     .view-section > h2 {
       margin: 28px 0 12px;
@@ -862,6 +864,19 @@ const REPORT_SCRIPT = `
         });
         dialogBody.append(toggle, rest);
       }
+      const files = Array.isArray(item.files) ? item.files : [];
+      if (files.length) {
+        const list = document.createElement('div');
+        list.className = 'status-files';
+        for (const file of files) {
+          const link = document.createElement('a');
+          link.href = file.href || '';
+          link.target = '_blank';
+          link.textContent = file.filename || 'Attachment';
+          list.append(link);
+        }
+        dialogBody.append(list);
+      }
       dialog.hidden = false;
     }
     function openDescription(key) {
@@ -1168,6 +1183,38 @@ function resourceCell(people, key, label) {
   return `<button type="button" class="count-btn" data-kind="resources" data-key="${escapeHtml(key)}" data-label="${escapeHtml(label)}">${rows.length}</button>`;
 }
 
+function safeAttachmentName(filename, kind) {
+  const fallback = kind === 'pdf' ? 'file.pdf' : 'image';
+  return String(filename || '')
+    .replace(/[\\/:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim() || fallback;
+}
+
+function attachmentFileName(item) {
+  return `${item.report_id}-${item.kind}-${item.id}-${safeAttachmentName(item.filename, item.kind)}`;
+}
+
+function attachmentEntries(project) {
+  return (project?.attachments || []).map((item) => ({
+    href: `attachments/${encodeURIComponent(attachmentFileName(item))}`,
+    filename: item.filename || safeAttachmentName('', item.kind),
+    name: attachmentFileName(item),
+    projectId: item.project_id,
+    reportId: item.report_id,
+    id: item.id,
+    kind: item.kind,
+  }));
+}
+
+function attachmentLinksHtml(files) {
+  if (!files.length) return '';
+  const links = files.map((file) => (
+    `<a href="${escapeHtml(file.href)}" target="_blank">${escapeHtml(file.filename)}</a>`
+  )).join('');
+  return `<div class="status-files">${links}</div>`;
+}
+
 function statusMarkup(value) {
   const formatted = splitReportHtml(value);
   if (formatted && formatted.lead !== undefined) {
@@ -1196,13 +1243,21 @@ function statusCell(project, statuses) {
   const note = project.stale ? '<p class="status-week-note">No update for this week</p>' : '';
   const className = project.stale ? 'st st-stale' : 'st st-reported';
   const key = statusKey(project.id);
-  if (statuses) statuses[key] = { name: project.name || '', lead: parts.lead, rest: parts.rest };
+  const files = attachmentEntries(project);
+  if (statuses) {
+    statuses[key] = {
+      name: project.name || '',
+      lead: parts.lead,
+      rest: parts.rest,
+      files: files.map((file) => ({ href: file.href, filename: file.filename })),
+    };
+  }
   const restHtml = parts.rest ? `<div class="status-rest">${parts.rest}</div>` : '';
   const more = `<span class="status-more-wrap"><button type="button" class="status-more" data-status-key="${escapeHtml(key)}" title="View complete status" aria-label="View complete status">...</button></span>`;
   const copyClass = parts.blocks ? 'status-copy status-copy--blocks' : 'status-copy';
   return {
     className,
-    html: `<div class="status-stack">${flag}<div class="status-lead" data-has-rest="${parts.rest ? 'true' : 'false'}"><div class="${copyClass}">${parts.lead}</div>${more}</div>${restHtml}${note}</div>`,
+    html: `<div class="status-stack">${flag}<div class="status-lead" data-has-rest="${parts.rest ? 'true' : 'false'}"><div class="${copyClass}">${parts.lead}</div>${more}</div>${restHtml}${note}${attachmentLinksHtml(files)}</div>`,
   };
 }
 
@@ -1405,6 +1460,30 @@ export function buildViewReportHtml(view, generatedAt = new Date(), knownViews =
 `;
 }
 
+function collectAttachments(portfolio) {
+  const seen = new Map();
+  const visit = (project) => {
+    for (const file of attachmentEntries(project)) {
+      if (!seen.has(file.name)) {
+        seen.set(file.name, {
+          projectId: file.projectId,
+          reportId: file.reportId,
+          id: file.id,
+          kind: file.kind,
+          name: file.name,
+        });
+      }
+    }
+    for (const sub of project.sub_projects || []) visit(sub);
+  };
+  for (const group of portfolio?.groups || []) {
+    for (const view of group.views || []) {
+      for (const project of view.projects || []) visit(project);
+    }
+  }
+  return [...seen.values()];
+}
+
 export function portfolioFiles(portfolio, generatedAt = new Date()) {
   const groups = portfolio?.groups || [];
   const filenames = viewFilenames(groups);
@@ -1418,5 +1497,5 @@ export function portfolioFiles(portfolio, generatedAt = new Date()) {
       });
     }
   }
-  return files;
+  return { files, attachments: collectAttachments(portfolio) };
 }

@@ -805,7 +805,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
     const body = {
       name: milestoneForm.name,
       target_date: milestoneForm.targetDate,
-      completed: Boolean(milestoneForm.completed),
+      completed: milestoneForm.id ? Boolean(milestoneForm.completed) : false,
     };
     try {
       if (milestoneForm.id) {
@@ -1123,14 +1123,16 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
                 onChange={(event) => setMilestoneForm((current) => ({ ...current, targetDate: event.target.value }))}
               />
             </label>
-            <label className="check-inline">
-              <input
-                type="checkbox"
-                checked={milestoneForm.completed}
-                onChange={(event) => setMilestoneForm((current) => ({ ...current, completed: event.target.checked }))}
-              />
-              Done
-            </label>
+            {milestoneForm.id ? (
+              <label className="check-inline">
+                <input
+                  type="checkbox"
+                  checked={milestoneForm.completed}
+                  onChange={(event) => setMilestoneForm((current) => ({ ...current, completed: event.target.checked }))}
+                />
+                Done
+              </label>
+            ) : null}
             <div className="form-actions">
               <button type="submit" className="btn btn--primary btn--sm" disabled={milestoneBusy}>
                 {milestoneBusy ? 'Saving…' : milestoneForm.id ? 'Save' : 'Add'}

@@ -1,6 +1,14 @@
+import base64
+
 from tests.conftest import create_department, create_designation, create_person, create_project
 
-from app.services.portfolio_report import combine_resources
+_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
+_PDF = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
+
+from app.report_html import strip_leading_summary
+from app.services.portfolio_report import _status_html, combine_resources
 
 
 def test_combine_resources_sums_the_same_person():
@@ -193,6 +201,7 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
         {"id": software.json()["id"], "name": "Software"},
     ]
     assert nimbus_row["status_text"] is None
+    assert nimbus_row["attachments"] == []
     assert [
         (person["name"], person["department_name"], person["designation_name"], person["utilization_percent"])
         for person in nimbus_row["resources"]
@@ -206,7 +215,10 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
     assert child["flag"] == "risk"
     assert child["flag_label"] == "Risk"
     assert child["stale"] is True
+    assert child["attachments"] == []
     assert altera_view["projects"][1]["status_text"] == "Status not available. Reporting is not with PMO."
+    assert altera_view["projects"][1]["attachments"] == []
+    assert shipped_row["attachments"] == []
     assert altera_view["projects"][1]["views"] == [{"id": altera.json()["id"], "name": "Altera"}]
 
     software_view = by_name["Software"]
@@ -217,6 +229,7 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
     assert radio_row["status_text"] == "On track"
     assert radio_row["stale"] is False
     assert radio_row["sub_projects"] == []
+    assert radio_row["attachments"] == []
 
     shared = {person["id"] for person in altera_view["engineers"]} & {
         person["id"] for person in software_view["engineers"]
@@ -229,3 +242,179 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
     assert loose_group["views"][0]["name"] == "Bench"
     assert loose_group["views"][0]["projects"][0]["status_label"] == "Closing"
     assert loose_group["views"][0]["projects"][0]["status_text"] == formatted_body
+    assert loose_group["views"][0]["projects"][0]["attachments"] == []
+
+
+def test_portfolio_report_includes_status_attachments(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("REPORT_IMAGES_DIR", str(tmp_path / "images"))
+    monkeypatch.setenv("REPORT_PDFS_DIR", str(tmp_path / "pdfs"))
+    companies = client.post("/api/view-sets", json={"name": "Companies"})
+    assert companies.status_code == 201, companies.text
+    altera = client.post(
+        "/api/project-groups",
+        json={"name": "Altera", "view_set_id": companies.json()["id"]},
+    )
+    assert altera.status_code == 201, altera.text
+    group_id = altera.json()["id"]
+
+    radio = create_project(
+        client,
+        name="Radio",
+        status="in_progress",
+        group_ids=[group_id],
+        reports_with_pmo=True,
+    )
+    older = client.post(
+        f"/api/projects/{radio['id']}/status-reports",
+        json={"body": "Earlier note", "created_at": "2020-01-01T00:00:00Z"},
+    )
+    assert older.status_code == 201, older.text
+    stale_image = client.post(
+        f"/api/projects/{radio['id']}/status-reports/{older.json()['id']}/images",
+        files={"file": ("old.png", _PNG, "image/png")},
+    )
+    assert stale_image.status_code == 201, stale_image.text
+    current = client.post(
+        f"/api/projects/{radio['id']}/status-reports",
+        json={"body": "On track"},
+    )
+    assert current.status_code == 201, current.text
+    image = client.post(
+        f"/api/projects/{radio['id']}/status-reports/{current.json()['id']}/images",
+        files={"file": ("board.png", _PNG, "image/png")},
+    )
+    pdf = client.post(
+        f"/api/projects/{radio['id']}/status-reports/{current.json()['id']}/pdfs",
+        files={"file": ("notes.pdf", _PDF, "application/pdf")},
+    )
+    assert image.status_code == 201, image.text
+    assert pdf.status_code == 201, pdf.text
+
+    nimbus = create_project(
+        client,
+        name="Nimbus",
+        status="in_progress",
+        group_ids=[group_id],
+        reports_with_pmo=True,
+    )
+    bring_up = client.post(
+        f"/api/projects/{nimbus['id']}/sub-projects",
+        json={"name": "Bring-up", "status": "in_progress"},
+    )
+    assert bring_up.status_code == 201, bring_up.text
+    child_report = client.post(
+        f"/api/projects/{nimbus['id']}/status-reports",
+        json={"body": "Board is up", "sub_project_id": bring_up.json()["id"]},
+    )
+    assert child_report.status_code == 201, child_report.text
+    child_image = client.post(
+        f"/api/projects/{nimbus['id']}/status-reports/{child_report.json()['id']}/images",
+        files={"file": ("scope.png", _PNG, "image/png")},
+    )
+    assert child_image.status_code == 201, child_image.text
+
+    create_project(
+        client,
+        name="Quiet",
+        status="in_progress",
+        group_ids=[group_id],
+        reports_with_pmo=False,
+    )
+
+    client.set_roles(["user"])
+    report = client.get("/api/portfolio-report")
+    assert report.status_code == 200, report.text
+    projects = {row["name"]: row for row in report.json()["groups"][0]["views"][0]["projects"]}
+
+    assert projects["Radio"]["attachments"] == [
+        {
+            "id": image.json()["id"],
+            "filename": "board.png",
+            "kind": "image",
+            "report_id": current.json()["id"],
+            "project_id": radio["id"],
+        },
+        {
+            "id": pdf.json()["id"],
+            "filename": "notes.pdf",
+            "kind": "pdf",
+            "report_id": current.json()["id"],
+            "project_id": radio["id"],
+        },
+    ]
+    assert projects["Nimbus"]["attachments"] == []
+    child = projects["Nimbus"]["sub_projects"][0]
+    assert child["attachments"] == [
+        {
+            "id": child_image.json()["id"],
+            "filename": "scope.png",
+            "kind": "image",
+            "report_id": child_report.json()["id"],
+            "project_id": nimbus["id"],
+        }
+    ]
+    assert projects["Quiet"]["attachments"] == []
+
+
+def test_export_omits_leading_summary_label():
+    cases = [
+        (
+            "Summary: The RV is released. See summary.txt.",
+            "The RV is released. See summary.txt.",
+        ),
+        ("Summary\nThe team is working.", "The team is working."),
+        ("<p><strong>Summary</strong></p>", ""),
+        ("On track", "On track"),
+        (
+            "Summary of the migration is still open",
+            "Summary of the migration is still open",
+        ),
+        (
+            "<p><strong>Summary:</strong></p><p>RTL drop is in.</p>",
+            "<p>RTL drop is in.</p>",
+        ),
+        (
+            "<strong>Summary</strong><p>The team is working.</p><br><b>Engineering Status</b>",
+            "<p>The team is working.</p><br><b>Engineering Status</b>",
+        ),
+        (
+            "<p><strong>Summary:</strong><br>\nTeam is on the 0.2 drop.</p>",
+            "<p>Team is on the 0.2 drop.</p>",
+        ),
+        (
+            '<p><span style="color:#dc2626">Summary: </span>Keep this</p>',
+            "<p>Keep this</p>",
+        ),
+        (
+            "<p>Done.</p><p><strong>Summary:</strong> later</p>",
+            "<p>Done.</p><p><strong>Summary:</strong> later</p>",
+        ),
+    ]
+    for source, expected in cases:
+        assert strip_leading_summary(source) == expected
+        assert _status_html(source) == expected
+
+
+def test_portfolio_report_omits_leading_summary(client):
+    group = client.post("/api/project-groups", json={"name": "Bench"})
+    assert group.status_code == 201, group.text
+    labeled = create_project(
+        client,
+        name="Labeled",
+        status="in_progress",
+        group_ids=[group.json()["id"]],
+        reports_with_pmo=True,
+    )
+    body = "<p><strong>Summary:</strong></p><p>RTL drop is in.</p>"
+    created = client.post(
+        f"/api/projects/{labeled['id']}/status-reports",
+        json={"body": body},
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["body"] == body
+
+    report = client.get("/api/portfolio-report")
+    assert report.status_code == 200, report.text
+    row = report.json()["groups"][0]["views"][0]["projects"][0]
+    assert row["name"] == "Labeled"
+    assert row["status_text"] == "<p>RTL drop is in.</p>"
