@@ -40,6 +40,7 @@ def _payload(db: Session, row: ProjectGroup) -> dict:
         "id": row.id,
         "name": row.name,
         "description": row.description,
+        "kind": row.kind,
         "position": row.position,
         "project_count": _count(db, row.id),
         "view_set_id": row.view_set_id,
@@ -62,6 +63,7 @@ def create_group(db: Session, body: ProjectGroupCreate) -> dict:
     row = ProjectGroup(
         name=body.name,
         description=body.description,
+        kind=body.kind,
         position=0 if last is None else int(last) + 1,
         view_set_id=body.view_set_id,
     )
@@ -83,6 +85,8 @@ def patch_group(db: Session, group_id: int, body: ProjectGroupPatch) -> dict:
         row.name = body.name
     if "description" in fields:
         row.description = body.description
+    if "kind" in fields and body.kind is not None:
+        row.kind = body.kind
     if "view_set_id" in fields:
         if body.view_set_id is not None:
             require_set(db, body.view_set_id)

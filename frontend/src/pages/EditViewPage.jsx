@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { deleteProjectGroup, listProjectGroups, listProjects, setProjectGroups, updateProjectGroup } from '../api.js';
 
+const VIEW_KINDS = [
+  { value: 'company', label: 'Company' },
+  { value: 'department', label: 'Department' },
+  { value: 'workstream', label: 'Workstream' },
+];
+
 function memberIds(projects, viewId) {
   return new Set(
     projects
@@ -13,6 +19,7 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
   const [view, setView] = useState(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [kind, setKind] = useState('');
   const [savedSetId, setSavedSetId] = useState(null);
   const [projects, setProjects] = useState([]);
   const [selected, setSelected] = useState(() => new Set());
@@ -35,6 +42,7 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
         setMissing(!found);
         setName(found?.name || '');
         setDescription(found?.description || '');
+        setKind(found?.kind || '');
         setSavedSetId(found?.view_set_id ?? null);
         const visible = projectRows.filter((project) => {
           const inView = project.groups?.some((item) => item.id === viewId);
@@ -76,6 +84,7 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
       await updateProjectGroup(viewId, {
         name,
         description,
+        kind,
       });
       const changed = projects.filter((project) => selected.has(project.id) !== initial.has(project.id));
       await Promise.all(changed.map((project) => {
@@ -140,6 +149,15 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
         <label>
           View name
           <input value={name} onChange={(event) => setName(event.target.value)} required />
+        </label>
+        <label className="view-edit__kind">
+          Type
+          <select value={kind} onChange={(event) => setKind(event.target.value)} required>
+            <option value="">Select type</option>
+            {VIEW_KINDS.map((item) => (
+              <option key={item.value} value={item.value}>{item.label}</option>
+            ))}
+          </select>
         </label>
         <label>
           Description

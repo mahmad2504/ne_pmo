@@ -298,6 +298,21 @@ def _ensure_view_sets() -> None:
             )
 
 
+def _ensure_view_kind() -> None:
+    from sqlalchemy import text
+
+    columns = _column_names("project_groups")
+    if columns is None or "kind" in columns:
+        return
+    with get_engine().begin() as connection:
+        connection.execute(
+            text(
+                "ALTER TABLE project_groups "
+                "ADD COLUMN kind VARCHAR(32) NOT NULL DEFAULT 'workstream'"
+            )
+        )
+
+
 def _ensure_resource_resigned() -> None:
     from sqlalchemy import text
 
@@ -367,6 +382,7 @@ def init_db() -> None:
     _ensure_project_workspace()
     _ensure_view_sets()
     _ensure_view_set_description()
+    _ensure_view_kind()
     _ensure_view_sections()
     _ensure_all_sections()
     _ensure_resource_resigned()

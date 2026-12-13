@@ -67,13 +67,13 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
     assert companies.status_code == 201, companies.text
     altera = client.post(
         "/api/project-groups",
-        json={"name": "Altera", "description": "FPGA work", "view_set_id": companies.json()["id"]},
+        json={"name": "Altera", "kind": "workstream", "description": "FPGA work", "view_set_id": companies.json()["id"]},
     )
     software = client.post(
         "/api/project-groups",
-        json={"name": "Software", "view_set_id": companies.json()["id"]},
+        json={"name": "Software", "kind": "workstream", "view_set_id": companies.json()["id"]},
     )
-    loose = client.post("/api/project-groups", json={"name": "Bench"})
+    loose = client.post("/api/project-groups", json={"name": "Bench", "kind": "workstream"})
     assert altera.status_code == 201 and software.status_code == 201 and loose.status_code == 201
 
     nimbus = create_project(
@@ -252,7 +252,7 @@ def test_portfolio_report_includes_status_attachments(client, tmp_path, monkeypa
     assert companies.status_code == 201, companies.text
     altera = client.post(
         "/api/project-groups",
-        json={"name": "Altera", "view_set_id": companies.json()["id"]},
+        json={"name": "Altera", "kind": "workstream", "view_set_id": companies.json()["id"]},
     )
     assert altera.status_code == 201, altera.text
     group_id = altera.json()["id"]
@@ -396,7 +396,7 @@ def test_export_omits_leading_summary_label():
 
 
 def test_portfolio_report_omits_leading_summary(client):
-    group = client.post("/api/project-groups", json={"name": "Bench"})
+    group = client.post("/api/project-groups", json={"name": "Bench", "kind": "workstream"})
     assert group.status_code == 201, group.text
     labeled = create_project(
         client,

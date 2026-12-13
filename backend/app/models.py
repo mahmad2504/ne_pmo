@@ -168,6 +168,7 @@ class ProjectGroup(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False, default="workstream")
     position: Mapped[int] = mapped_column(nullable=False, default=0)
     view_set_id: Mapped[int | None] = mapped_column(
         ForeignKey("view_sets.id", ondelete="SET NULL"), index=True

@@ -43,8 +43,13 @@ const emptyForm = {
   externalUrl: '',
   tags: [],
 };
-const emptyView = { name: '', description: '' };
+const emptyView = { name: '', description: '', kind: '' };
 const emptySection = { name: '', id: null };
+const VIEW_KINDS = [
+  { value: 'company', label: 'Company' },
+  { value: 'department', label: 'Department' },
+  { value: 'workstream', label: 'Workstream' },
+];
 
 function compareAutoSections(left, right, rank) {
   const length = Math.min(left.ids.length, right.ids.length);
@@ -1298,6 +1303,7 @@ export default function ProjectsPage({
       const created = await createProjectGroup({
         name: viewForm.name,
         description: viewForm.description,
+        kind: viewForm.kind,
       });
       setShowViewForm(false);
       setViewForm(emptyView);
@@ -1729,6 +1735,19 @@ export default function ProjectsPage({
                 onChange={(event) => setViewForm((current) => ({ ...current, name: event.target.value }))}
                 required
               />
+            </label>
+            <label>
+              Type
+              <select
+                value={viewForm.kind}
+                onChange={(event) => setViewForm((current) => ({ ...current, kind: event.target.value }))}
+                required
+              >
+                <option value="">Select type</option>
+                {VIEW_KINDS.map((item) => (
+                  <option key={item.value} value={item.value}>{item.label}</option>
+                ))}
+              </select>
             </label>
             <label>
               Description

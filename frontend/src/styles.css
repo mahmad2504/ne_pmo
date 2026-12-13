@@ -462,8 +462,14 @@ input[type="checkbox"], input[type="radio"] {
 .dialog-fields { grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr); }
 .dialog-fields input { min-width: 0; }
 .form-grid .field-wide { grid-column: 1 / -1; }
-.view-edit-page { max-width: 40rem; }
-.form-grid.view-edit { grid-template-columns: minmax(9rem, 1fr) minmax(0, 2fr); }
+.view-edit-page { max-width: 52rem; }
+.form-grid.view-edit {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.5fr);
+}
+.form-grid.view-edit .view-edit__kind select {
+  width: 14ch;
+  min-width: 14ch;
+}
 .project-details { display: flex; flex-direction: column; gap: 1rem; }
 .project-details__head {
   display: flex;

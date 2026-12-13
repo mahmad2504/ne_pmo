@@ -488,7 +488,11 @@ class ViewSetOut(APIModel):
     position: int
 
 
+ViewKind = Literal["company", "department", "workstream"]
+
+
 class ProjectGroupCreate(NamedCreate):
+    kind: ViewKind
     view_set_id: int | None = None
 
     @field_validator("view_set_id", mode="before")
@@ -498,18 +502,35 @@ class ProjectGroupCreate(NamedCreate):
 
 
 class ProjectGroupPatch(NamedPatch):
+    kind: ViewKind | None = None
     view_set_id: int | None = None
+
+    @field_validator("kind", mode="before")
+    @classmethod
+    def kind_clean(cls, value):
+        if value is None:
+            return None
+        if value == "":
+            raise ValueError("View type is required")
+        return value
 
     @field_validator("view_set_id", mode="before")
     @classmethod
     def view_set_id_clean(cls, value):
         return _clean_optional_id(value, "Invalid group")
 
+    @model_validator(mode="after")
+    def reject_blank_kind(self):
+        if "kind" in self.model_fields_set and not self.kind:
+            raise ValueError("View type is required")
+        return self
+
 
 class ProjectGroupOut(APIModel):
     id: int
     name: str
     description: str | None
+    kind: ViewKind
     position: int
     project_count: int
     view_set_id: int | None = None

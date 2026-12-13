@@ -511,7 +511,7 @@ def test_sub_activities_inherit_project_and_share_reports(client):
     ada = create_person(client, name="Ada", email="ada@example.com", department_id=department["id"])
     label = client.post("/api/tags", json={"name": "rtl", "title": "RTL"})
     assert label.status_code == 201, label.text
-    group = client.post("/api/project-groups", json={"name": "Chips"})
+    group = client.post("/api/project-groups", json={"name": "Chips", "kind": "workstream"})
     assert group.status_code == 201, group.text
     project = create_project(client, name="Nimbus", description="Parent chip", group_ids=[group.json()["id"]])
     patched = client.patch(

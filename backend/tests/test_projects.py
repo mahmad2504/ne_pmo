@@ -96,15 +96,15 @@ def test_project_search_update_and_delete(client):
 def test_a_project_can_sit_in_several_views(client):
     alpha = create_project(client, name="Alpha")
     beta = create_project(client, name="Beta")
-    chips = client.post("/api/project-groups", json={"name": "Chips", "description": "Silicon"})
-    radio = client.post("/api/project-groups", json={"name": "Radio"})
-    labs = client.post("/api/project-groups", json={"name": "Labs"})
+    chips = client.post("/api/project-groups", json={"name": "Chips", "kind": "workstream", "description": "Silicon"})
+    radio = client.post("/api/project-groups", json={"name": "Radio", "kind": "workstream"})
+    labs = client.post("/api/project-groups", json={"name": "Labs", "kind": "workstream"})
     assert chips.status_code == 201, chips.text
     chips_id = chips.json()["id"]
     radio_id = radio.json()["id"]
     labs_id = labs.json()["id"]
 
-    duplicate = client.post("/api/project-groups", json={"name": "chips"})
+    duplicate = client.post("/api/project-groups", json={"name": "chips", "kind": "workstream"})
     assert duplicate.status_code == 409
 
     placed = client.put(
@@ -156,7 +156,7 @@ def test_a_project_can_sit_in_several_views(client):
 
     client.set_roles(["user"])
     assert client.get("/api/project-groups").status_code == 200
-    assert client.post("/api/project-groups", json={"name": "Nope"}).status_code == 403
+    assert client.post("/api/project-groups", json={"name": "Nope", "kind": "workstream"}).status_code == 403
     forbidden = client.put(f"/api/projects/{beta['id']}/groups", json={"group_ids": [labs_id]})
     assert forbidden.status_code == 403
     forbidden_move = client.post(
@@ -359,8 +359,8 @@ def _group_by_name(payload):
 def test_a_view_can_group_projects_into_sections(client):
     alpha = create_project(client, name="Alpha")
     beta = create_project(client, name="Beta")
-    chips = client.post("/api/project-groups", json={"name": "Chips"}).json()
-    radio = client.post("/api/project-groups", json={"name": "Radio"}).json()
+    chips = client.post("/api/project-groups", json={"name": "Chips", "kind": "workstream"}).json()
+    radio = client.post("/api/project-groups", json={"name": "Radio", "kind": "workstream"}).json()
     placed = client.put(
         f"/api/projects/{alpha['id']}/groups",
         json={"group_ids": [chips["id"], radio["id"]]},
@@ -476,7 +476,7 @@ def test_a_view_can_group_projects_into_sections(client):
 
 def test_all_sections_are_separate_from_view_sections(client):
     alpha = create_project(client, name="Alpha")
-    chips = client.post("/api/project-groups", json={"name": "Chips"}).json()
+    chips = client.post("/api/project-groups", json={"name": "Chips", "kind": "workstream"}).json()
     view_section = client.post(f"/api/project-groups/{chips['id']}/sections", json={"name": "Bring-up"})
     assert view_section.status_code == 201, view_section.text
     placed = client.put(f"/api/projects/{alpha['id']}/groups", json={"group_ids": [chips["id"]]})
@@ -548,8 +548,8 @@ def test_all_sections_are_separate_from_view_sections(client):
 
 
 def test_sections_can_move_up_and_down(client):
-    chips = client.post("/api/project-groups", json={"name": "Chips"}).json()
-    radio = client.post("/api/project-groups", json={"name": "Radio"}).json()
+    chips = client.post("/api/project-groups", json={"name": "Chips", "kind": "workstream"}).json()
+    radio = client.post("/api/project-groups", json={"name": "Radio", "kind": "workstream"}).json()
     bringup = client.post(f"/api/project-groups/{chips['id']}/sections", json={"name": "Bring-up"}).json()
     tapeout = client.post(f"/api/project-groups/{chips['id']}/sections", json={"name": "Tapeout"}).json()
     hold = client.post(f"/api/project-groups/{chips['id']}/sections", json={"name": "Hold"}).json()
@@ -622,6 +622,48 @@ def test_all_sections_can_move_up_and_down(client):
     ).status_code == 403
 
 
+def test_views_require_a_kind(client):
+    missing = client.post("/api/project-groups", json={"name": "Chips"})
+    assert missing.status_code == 422
+
+    invalid = client.post("/api/project-groups", json={"name": "Chips", "kind": "team"})
+    assert invalid.status_code == 422
+
+    blank = client.post("/api/project-groups", json={"name": "Chips", "kind": ""})
+    assert blank.status_code == 422
+
+    created = client.post(
+        "/api/project-groups",
+        json={"name": "Chips", "kind": "company", "description": "Silicon"},
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["kind"] == "company"
+
+    listed = client.get("/api/project-groups")
+    assert listed.status_code == 200
+    assert listed.json()[0]["kind"] == "company"
+
+    changed = client.patch(
+        f"/api/project-groups/{created.json()['id']}",
+        json={"kind": "department"},
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["kind"] == "department"
+
+    cleared = client.patch(
+        f"/api/project-groups/{created.json()['id']}",
+        json={"kind": ""},
+    )
+    assert cleared.status_code == 422
+
+    kept = client.patch(
+        f"/api/project-groups/{created.json()['id']}",
+        json={"description": "Updated"},
+    )
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["kind"] == "department"
+
+
 def test_views_can_be_assigned_to_a_named_group(client):
     companies = client.post(
         "/api/view-sets",
@@ -642,14 +684,14 @@ def test_views_can_be_assigned_to_a_named_group(client):
     teams_id = teams.json()["id"]
     assert [row["name"] for row in client.get("/api/view-sets").json()] == ["Companies", "Team views"]
 
-    altera = client.post("/api/project-groups", json={"name": "Altera", "view_set_id": companies_id})
+    altera = client.post("/api/project-groups", json={"name": "Altera", "kind": "workstream", "view_set_id": companies_id})
     assert altera.status_code == 201, altera.text
     assert altera.json()["view_set_id"] == companies_id
-    arm = client.post("/api/project-groups", json={"name": "ARM", "view_set_id": companies_id}).json()
-    radio = client.post("/api/project-groups", json={"name": "Radio"}).json()
+    arm = client.post("/api/project-groups", json={"name": "ARM", "kind": "workstream", "view_set_id": companies_id}).json()
+    radio = client.post("/api/project-groups", json={"name": "Radio", "kind": "workstream"}).json()
     assert radio["view_set_id"] is None
 
-    missing = client.post("/api/project-groups", json={"name": "Labs", "view_set_id": 9999})
+    missing = client.post("/api/project-groups", json={"name": "Labs", "kind": "workstream", "view_set_id": 9999})
     assert missing.status_code == 404
 
     moved = client.patch(f"/api/project-groups/{radio['id']}", json={"view_set_id": teams_id})
@@ -687,11 +729,11 @@ def test_project_list_filters_by_view_set(client):
     teams = client.post("/api/view-sets", json={"name": "Teams"}).json()
     altera = client.post(
         "/api/project-groups",
-        json={"name": "Altera", "view_set_id": companies["id"]},
+        json={"name": "Altera", "kind": "workstream", "view_set_id": companies["id"]},
     ).json()
     radio = client.post(
         "/api/project-groups",
-        json={"name": "Radio", "view_set_id": teams["id"]},
+        json={"name": "Radio", "kind": "workstream", "view_set_id": teams["id"]},
     ).json()
     create_project(client, name="In group", group_ids=[altera["id"]])
     create_project(client, name="Other group", group_ids=[radio["id"]])
