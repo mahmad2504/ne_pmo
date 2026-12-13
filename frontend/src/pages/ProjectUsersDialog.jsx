@@ -80,22 +80,22 @@ export default function ProjectUsersDialog({ project, canEdit, onClose, onUpdate
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {rows.map((row) => {
+                const meta = row.designation_name
+                  ? `${row.department_name} · ${row.designation_name}`
+                  : row.department_name;
+                return (
                 <tr key={row.resource_id}>
                   <td>
                     <div className="user-identity">
                       <span className="name-cell">
-                        {row.name}
+                        <span className="user-name" title={row.name}>{row.name}</span>
                         {row.resigned ? <span className="flag">Resigned</span> : null}
                         {(row.companies ?? []).map((company) => (
                           <CompanyLabel key={company.name} name={company.name} icon={company.icon} email={company.email} iconOnly />
                         ))}
                       </span>
-                      <span className="user-meta">
-                        {row.designation_name
-                          ? `${row.department_name} · ${row.designation_name}`
-                          : row.department_name}
-                      </span>
+                      <span className="user-meta" title={meta || undefined}>{meta}</span>
                     </div>
                   </td>
                   <td>{row.project_role}</td>
@@ -113,7 +113,8 @@ export default function ProjectUsersDialog({ project, canEdit, onClose, onUpdate
                     ) : `${row.utilization_percent}%`}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}

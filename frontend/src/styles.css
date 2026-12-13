@@ -589,6 +589,17 @@ input[type="checkbox"], input[type="radio"] {
   vertical-align: middle;
 }
 .data.sub-activity-table .actions-col .row-actions { justify-content: flex-end; }
+.data.sub-activity-table th,
+.data.sub-activity-table td { padding: 0.28rem 0.55rem; vertical-align: middle; }
+.data.sub-activity-table select.status-select {
+  height: 1.5rem;
+  min-width: 0;
+  padding: 0 0.45rem;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.15;
+}
+.data.sub-activity-table .btn--sm { height: 1.5rem; padding: 0 0.55rem; }
 .data.projects-table .desc-cell { width: 55%; max-width: none; }
 .data.projects-table .desc-cell .desc-clamp { min-width: 100%; max-width: none; }
 .data.projects-table th,
@@ -807,7 +818,31 @@ input[type="checkbox"], input[type="radio"] {
 }
 .data tbody tr:hover td { background: color-mix(in oklch, var(--muted) 55%, transparent); }
 .people-table { font-size: 0.8125rem; }
+.people-table th,
+.people-table td { padding: 0.28rem 0.55rem; vertical-align: middle; }
 .people-table th { font-size: 0.65rem; }
+.people-table input.util-input,
+.data.people-table select {
+  height: 1.5rem;
+  min-width: 0;
+  padding: 0 0.45rem;
+}
+.people-table input.util-input { width: 4.5rem; }
+.data.people-table select { width: auto; min-width: 8rem; }
+.people-table .btn--sm { height: 1.5rem; padding: 0 0.55rem; }
+.people-table .project-count { padding: 0.08rem 0.4rem; }
+.people-table .project-count svg { width: 14px; height: 14px; }
+.people-table .company-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+  min-width: 0.85rem;
+  min-height: 0.85rem;
+  max-width: 0.85rem;
+  max-height: 0.85rem;
+  flex-basis: 0.85rem;
+}
+.people-table .name-cell,
+.people-table .name-cell .link { white-space: nowrap; }
 .data tr.data-row--resigned { color: var(--muted-foreground); }
 .data tr.data-row--resigned .btn--danger { color: var(--destructive); }
 .data tr.project-row--no-pmo td:first-child {
@@ -1478,8 +1513,57 @@ input[type="checkbox"], input[type="radio"] {
 .modal--users { width: min(640px, 100%); font-size: 0.8125rem; }
 .modal--users h2 { font-size: 0.85rem; }
 .modal--users .subtitle { font-size: 0.75rem; }
+.modal--users .data { table-layout: fixed; width: 100%; }
+.modal--users .data th,
+.modal--users .data td { padding: 0.28rem 0.55rem; vertical-align: middle; }
 .modal--users .data th { font-size: 0.62rem; }
-.modal--users .user-meta { font-size: 0.58rem; }
+.modal--users .data td:first-child { overflow: hidden; min-width: 0; }
+.modal--users .data th:nth-child(2),
+.modal--users .data td:nth-child(2) { width: 5.5rem; }
+.modal--users .data th:nth-child(3),
+.modal--users .data td:nth-child(3) { width: 5.25rem; }
+.modal--users input.util-input {
+  width: 4.5rem;
+  min-width: 4.5rem;
+  height: 1.5rem;
+  padding: 0 0.4rem;
+}
+.modal--users .company-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+  min-width: 0.85rem;
+  min-height: 0.85rem;
+  max-width: 0.85rem;
+  max-height: 0.85rem;
+  flex-basis: 0.85rem;
+}
+.modal--users .user-identity { width: 100%; max-width: 100%; min-width: 0; gap: 0.02rem; }
+.modal--users .user-identity .name-cell {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  line-height: 1.15;
+}
+.modal--users .user-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.15;
+}
+.modal--users .name-cell .company-label--icon,
+.modal--users .name-cell .flag { flex: 0 0 auto; }
+.modal--users .user-meta {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.58rem;
+}
 .modal--users .flag { font-size: 0.58rem; }
 .modal--users .modal__hint,
 .modal--users .modal__error { font-size: 0.75rem; }
