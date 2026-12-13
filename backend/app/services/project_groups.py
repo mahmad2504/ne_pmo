@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.errors import AppError
 from app.models import ProjectGroup, ProjectGroupMember, ProjectGroupSection
-from app.services.view_sets import require_set
+from app.services.view_sets import group_claims_kind, owner_id_for_kind, require_set
 from app.schemas import (
     ProjectGroupCreate,
     ProjectGroupPatch,
@@ -54,18 +54,45 @@ def list_groups(db: Session) -> list[dict]:
     return [_payload(db, row) for row in rows]
 
 
+def _place_view(
+    db: Session,
+    row: ProjectGroup,
+    *,
+    old_kind: str,
+    old_set_id: int | None,
+    kind_changed: bool,
+    view_set_in_fields: bool,
+    requested_set_id: int | None,
+) -> None:
+    owner = owner_id_for_kind(db, row.kind)
+    if owner is not None:
+        row.view_set_id = owner
+        return
+    if view_set_in_fields:
+        if requested_set_id is not None:
+            require_set(db, requested_set_id)
+        row.view_set_id = requested_set_id
+        return
+    if kind_changed and group_claims_kind(db, old_set_id, old_kind):
+        row.view_set_id = None
+
+
 def create_group(db: Session, body: ProjectGroupCreate) -> dict:
     if _taken(db, body.name) is not None:
         raise AppError(409, "A view with that name already exists")
     last = db.scalar(select(func.max(ProjectGroup.position)))
-    if body.view_set_id is not None:
-        require_set(db, body.view_set_id)
+    owner = owner_id_for_kind(db, body.kind)
+    view_set_id = owner
+    if view_set_id is None:
+        view_set_id = body.view_set_id
+        if view_set_id is not None:
+            require_set(db, view_set_id)
     row = ProjectGroup(
         name=body.name,
         description=body.description,
         kind=body.kind,
         position=0 if last is None else int(last) + 1,
-        view_set_id=body.view_set_id,
+        view_set_id=view_set_id,
     )
     try:
         with db.begin_nested():
@@ -79,6 +106,9 @@ def create_group(db: Session, body: ProjectGroupCreate) -> dict:
 def patch_group(db: Session, group_id: int, body: ProjectGroupPatch) -> dict:
     row = _require(db, group_id)
     fields = body.model_fields_set
+    old_kind = row.kind
+    old_set_id = row.view_set_id
+    kind_changed = "kind" in fields and body.kind is not None and body.kind != old_kind
     if "name" in fields and body.name is not None:
         if _taken(db, body.name, exclude_id=row.id) is not None:
             raise AppError(409, "A view with that name already exists")
@@ -87,10 +117,15 @@ def patch_group(db: Session, group_id: int, body: ProjectGroupPatch) -> dict:
         row.description = body.description
     if "kind" in fields and body.kind is not None:
         row.kind = body.kind
-    if "view_set_id" in fields:
-        if body.view_set_id is not None:
-            require_set(db, body.view_set_id)
-        row.view_set_id = body.view_set_id
+    _place_view(
+        db,
+        row,
+        old_kind=old_kind,
+        old_set_id=old_set_id,
+        kind_changed=kind_changed,
+        view_set_in_fields="view_set_id" in fields,
+        requested_set_id=body.view_set_id,
+    )
     try:
         with db.begin_nested():
             db.flush()

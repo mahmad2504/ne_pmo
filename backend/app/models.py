@@ -160,6 +160,21 @@ class ViewSet(Base):
     position: Mapped[int] = mapped_column(nullable=False, default=0)
 
     views: Mapped[list["ProjectGroup"]] = relationship(back_populates="view_set")
+    kind_claims: Mapped[list["ViewSetKind"]] = relationship(
+        back_populates="view_set",
+        cascade="all, delete-orphan",
+    )
+
+
+class ViewSetKind(Base):
+    __tablename__ = "view_set_kinds"
+
+    kind: Mapped[str] = mapped_column(String(32), primary_key=True)
+    view_set_id: Mapped[int] = mapped_column(
+        ForeignKey("view_sets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+
+    view_set: Mapped[ViewSet] = relationship(back_populates="kind_claims")
 
 
 class ProjectGroup(Base):

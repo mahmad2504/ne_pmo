@@ -168,6 +168,7 @@ def _group_map(db: Session, project_ids: list[int]) -> dict[int, list[dict]]:
             ProjectGroupMember.project_id,
             ProjectGroup.id,
             ProjectGroup.name,
+            ProjectGroup.kind,
             ProjectGroupMember.section_id,
             ProjectGroupSection.name,
         )
@@ -176,11 +177,12 @@ def _group_map(db: Session, project_ids: list[int]) -> dict[int, list[dict]]:
         .where(ProjectGroupMember.project_id.in_(project_ids))
         .order_by(ProjectGroup.position, func.lower(ProjectGroup.name), ProjectGroup.id)
     ).all()
-    for project_id, group_id, name, section_id, section_name in rows:
+    for project_id, group_id, name, kind, section_id, section_name in rows:
         result[project_id].append(
             {
                 "id": group_id,
                 "name": name,
+                "kind": kind,
                 "section_id": section_id,
                 "section_name": section_name,
             }

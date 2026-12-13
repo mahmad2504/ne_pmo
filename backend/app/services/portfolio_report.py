@@ -236,7 +236,7 @@ def portfolio_report(db: Session, now: datetime | None = None) -> dict:
 
     def project_views(project_id: int) -> list[dict]:
         member_ids = memberships.get(project_id, set())
-        return [{"id": row.id, "name": row.name} for row in views if row.id in member_ids]
+        return [{"id": row.id, "name": row.name, "kind": row.kind} for row in views if row.id in member_ids]
 
     def build_view(view: ProjectGroup) -> dict | None:
         included = [
@@ -292,6 +292,7 @@ def portfolio_report(db: Session, now: datetime | None = None) -> dict:
         return {
             "id": view.id,
             "name": view.name,
+            "kind": view.kind,
             "description": view.description,
             "project_count": len(project_rows),
             "engineers": engineers,

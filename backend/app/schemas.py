@@ -443,9 +443,33 @@ def _clean_line(value) -> str | None:
     return text
 
 
+ViewKind = Literal["company", "department", "workstream"]
+_VIEW_KINDS = ("company", "department", "workstream")
+
+
+def _clean_kinds(value, *, allow_none: bool):
+    if value is None:
+        if allow_none:
+            return None
+        return []
+    if not isinstance(value, list):
+        raise ValueError("Invalid view type")
+    cleaned = []
+    seen = set()
+    for item in value:
+        if item not in _VIEW_KINDS:
+            raise ValueError("Invalid view type")
+        if item in seen:
+            raise ValueError("View type is duplicated")
+        seen.add(item)
+        cleaned.append(item)
+    return cleaned
+
+
 class ViewSetCreate(APIModel):
     name: str
     description: str | None = None
+    kinds: list[ViewKind] = Field(default_factory=list)
 
     @field_validator("name", mode="before")
     @classmethod
@@ -457,10 +481,16 @@ class ViewSetCreate(APIModel):
     def description_clean(cls, value):
         return _clean_line(value)
 
+    @field_validator("kinds", mode="before")
+    @classmethod
+    def kinds_clean(cls, value):
+        return _clean_kinds(value, allow_none=False)
+
 
 class ViewSetPatch(APIModel):
     name: str | None = None
     description: str | None = None
+    kinds: list[ViewKind] | None = None
 
     @field_validator("name", mode="before")
     @classmethod
@@ -474,6 +504,11 @@ class ViewSetPatch(APIModel):
     def description_clean(cls, value):
         return _clean_line(value)
 
+    @field_validator("kinds", mode="before")
+    @classmethod
+    def kinds_clean(cls, value):
+        return _clean_kinds(value, allow_none=True)
+
     @model_validator(mode="after")
     def reject_blank_name(self):
         if "name" in self.model_fields_set and not self.name:
@@ -486,9 +521,7 @@ class ViewSetOut(APIModel):
     name: str
     description: str | None = None
     position: int
-
-
-ViewKind = Literal["company", "department", "workstream"]
+    kinds: list[ViewKind] = Field(default_factory=list)
 
 
 class ProjectGroupCreate(NamedCreate):
@@ -582,6 +615,7 @@ class ProjectSectionOut(APIModel):
 class ProjectGroupRef(APIModel):
     id: int
     name: str
+    kind: ViewKind
     section_id: int | None = None
     section_name: str | None = None
 

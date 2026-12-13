@@ -1,4 +1,5 @@
 import { splitReportHtml } from './reportHtml.js';
+import { sectionFromViews } from './viewSectionName.js';
 
 const DISCLAIMER = 'Disclaimer. This report was produced by AI-assisted software and may contain errors. Please report any discrepancy you find.';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1273,9 +1274,11 @@ export function projectViewIndex(groups) {
         }
         const incoming = Array.isArray(project.views) && project.views.length
           ? project.views
-          : [{ id: view.id, name: view.name }];
+          : [{ id: view.id, name: view.name, kind: view.kind }];
         for (const item of incoming) {
-          if (!list.some((row) => row.id === item.id)) list.push({ id: item.id, name: item.name });
+          if (!list.some((row) => row.id === item.id)) {
+            list.push({ id: item.id, name: item.name, kind: item.kind });
+          }
         }
       }
     }
@@ -1283,18 +1286,16 @@ export function projectViewIndex(groups) {
   return byProject;
 }
 
-function otherViews(project, currentViewId, knownViews) {
-  const source = knownViews?.get(project.id) || project.views || [];
-  const current = Number(currentViewId);
-  return source.filter((item) => Number(item.id) !== current);
+function associatedViews(project, knownViews) {
+  return knownViews?.get(project.id) || project.views || [];
 }
 
-function viewRank(viewOrder, projects, currentViewId, knownViews) {
+function viewRank(viewOrder, projects, knownViews) {
   const rank = new Map();
   (viewOrder || []).forEach((id, index) => rank.set(Number(id), index));
   let next = rank.size;
   for (const project of projects) {
-    for (const item of otherViews(project, currentViewId, knownViews)) {
+    for (const item of associatedViews(project, knownViews)) {
       const id = Number(item.id);
       if (!rank.has(id)) rank.set(id, next++);
     }
@@ -1311,24 +1312,23 @@ function compareSections(left, right, rank) {
   return left.ids.length - right.ids.length;
 }
 
-function reportSections(projects, currentViewId, knownViews, viewOrder) {
+function reportSections(projects, knownViews, viewOrder) {
+  const rank = viewRank(viewOrder, projects, knownViews);
   const buckets = new Map();
   for (const project of projects) {
-    const others = otherViews(project, currentViewId, knownViews);
-    const ids = others.map((item) => Number(item.id));
-    const key = ids.join(',');
+    const section = sectionFromViews(associatedViews(project, knownViews), rank);
+    const key = section.name;
     let bucket = buckets.get(key);
     if (!bucket) {
       bucket = {
-        ids,
-        label: others.map((item) => item.name).join('/'),
+        ids: section.ids,
+        label: section.name,
         projects: [],
       };
       buckets.set(key, bucket);
     }
     bucket.projects.push(project);
   }
-  const rank = viewRank(viewOrder, projects, currentViewId, knownViews);
   return [...buckets.values()].sort((left, right) => compareSections(left, right, rank));
 }
 
@@ -1400,7 +1400,7 @@ export function buildViewReportHtml(view, generatedAt = new Date(), knownViews =
   const resources = {};
   const statuses = {};
   const descriptions = {};
-  const sections = reportSections(projects, view.id, knownViews, viewOrder);
+  const sections = reportSections(projects, knownViews, viewOrder);
   const labeled = sections.some((section) => section.label);
   const tables = projects.length
     ? sections.map((section) => {

@@ -43,6 +43,15 @@ function displayName(session) {
 }
 
 const emptyGroup = { name: '', description: '', id: null };
+const VIEW_KINDS = [
+  { value: 'company', label: 'Company' },
+  { value: 'department', label: 'Department' },
+  { value: 'workstream', label: 'Workstream' },
+];
+
+function typeOwner(viewSets, kind) {
+  return viewSets.find((item) => (item.kinds || []).includes(kind)) || null;
+}
 
 function ViewGroups({ canEdit, viewSets, groups, setId, onSelectSet, onGroupsChanged }) {
   const [groupForm, setGroupForm] = useState(emptyGroup);
@@ -136,8 +145,25 @@ function ViewGroups({ canEdit, viewSets, groups, setId, onSelectSet, onGroupsCha
     }
   }
 
+  async function onToggleKind(kind, checked) {
+    if (!managedSet || savingViewId != null) return;
+    setActionError('');
+    setSavingViewId(`kind:${kind}`);
+    const current = managedSet.kinds || [];
+    const kinds = checked ? [...current, kind] : current.filter((item) => item !== kind);
+    try {
+      await updateViewSet(managedSet.id, { kinds });
+      await onGroupsChanged();
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setSavingViewId(null);
+    }
+  }
+
   async function onToggleView(view, checked) {
     if (!managedSet || savingViewId != null) return;
+    if (typeOwner(viewSets, view.kind)) return;
     setActionError('');
     setSavingViewId(view.id);
     try {
@@ -259,26 +285,54 @@ function ViewGroups({ canEdit, viewSets, groups, setId, onSelectSet, onGroupsCha
                   <button type="button" className="btn btn--secondary" onClick={() => openForm(managedSet)}>Edit</button>
                   <button type="button" className="btn btn--danger" onClick={onDelete}>Delete</button>
                 </div>
+                <p className="group-manage__views-label">Types</p>
+                <p className="muted">Views of a selected type are assigned here automatically.</p>
+                <div className="check-list check-list--stack group-manage__views" role="group" aria-label={`Types in ${managedSet.name}`}>
+                  {VIEW_KINDS.map((item) => {
+                    const owner = typeOwner(viewSets, item.value);
+                    const checked = owner != null && String(owner.id) === String(managedSet.id);
+                    const taken = owner != null && !checked;
+                    return (
+                      <label key={item.value}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={savingViewId != null || taken}
+                          onChange={(event) => onToggleKind(item.value, event.target.checked)}
+                        />
+                        <span className="check-name">{item.label}</span>
+                        {taken ? <span className="check-desc">In {owner.name}</span> : null}
+                      </label>
+                    );
+                  })}
+                </div>
                 <p className="group-manage__views-label">Views</p>
                 {groups.length === 0 ? (
                   <p className="muted">No views yet.</p>
                 ) : (
                   <div className="check-list check-list--stack group-manage__views" role="group" aria-label={`Views in ${managedSet.name}`}>
                     {groups.map((view) => {
-                      const owner = view.view_set_id == null
+                      const claimedBy = typeOwner(viewSets, view.kind);
+                      const claimedHere = claimedBy != null && String(claimedBy.id) === String(managedSet.id);
+                      const manualOwner = view.view_set_id == null
                         ? null
                         : viewSets.find((item) => String(item.id) === String(view.view_set_id));
-                      const checked = owner != null && String(owner.id) === String(managedSet.id);
+                      const checked = claimedHere || (
+                        claimedBy == null && manualOwner != null && String(manualOwner.id) === String(managedSet.id)
+                      );
+                      const elsewhere = claimedHere
+                        ? null
+                        : claimedBy || (manualOwner != null && !checked ? manualOwner : null);
                       return (
                         <label key={view.id}>
                           <input
                             type="checkbox"
                             checked={checked}
-                            disabled={savingViewId != null}
+                            disabled={savingViewId != null || claimedBy != null}
                             onChange={(event) => onToggleView(view, event.target.checked)}
                           />
                           <span className="check-name">{view.name}</span>
-                          {owner && !checked ? <span className="check-desc">In {owner.name}</span> : null}
+                          {elsewhere ? <span className="check-desc">In {elsewhere.name}</span> : null}
                         </label>
                       );
                     })}

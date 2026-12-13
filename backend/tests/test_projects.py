@@ -724,6 +724,98 @@ def test_views_can_be_assigned_to_a_named_group(client):
     assert client.delete(f"/api/view-sets/{teams_id}").status_code == 403
 
 
+def test_claimed_view_types_assign_every_matching_view(client):
+    companies = client.post("/api/view-sets", json={"name": "Companies"}).json()
+    teams = client.post("/api/view-sets", json={"name": "Teams"}).json()
+    altera = client.post(
+        "/api/project-groups",
+        json={"name": "Altera", "kind": "workstream", "view_set_id": companies["id"]},
+    ).json()
+    radio = client.post(
+        "/api/project-groups",
+        json={"name": "Radio", "kind": "workstream", "view_set_id": teams["id"]},
+    ).json()
+    labs = client.post(
+        "/api/project-groups",
+        json={"name": "Labs", "kind": "department", "view_set_id": teams["id"]},
+    ).json()
+    assert altera["view_set_id"] == companies["id"]
+    assert radio["view_set_id"] == teams["id"]
+    assert labs["view_set_id"] == teams["id"]
+
+    claimed = client.patch(f"/api/view-sets/{companies['id']}", json={"kinds": ["workstream"]})
+    assert claimed.status_code == 200, claimed.text
+    assert claimed.json()["kinds"] == ["workstream"]
+    kept = client.patch(f"/api/view-sets/{companies['id']}", json={"name": "Companies"})
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["kinds"] == ["workstream"]
+
+    def by_name():
+        return {row["name"]: row for row in client.get("/api/project-groups").json()}
+
+    rows = by_name()
+    assert rows["Altera"]["view_set_id"] == companies["id"]
+    assert rows["Radio"]["view_set_id"] == companies["id"]
+    assert rows["Labs"]["view_set_id"] == teams["id"]
+
+    conflict = client.patch(f"/api/view-sets/{teams['id']}", json={"kinds": ["workstream"]})
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"] == "Workstream views are already assigned to Companies"
+
+    bench = client.post(
+        "/api/project-groups",
+        json={"name": "Bench", "kind": "workstream", "view_set_id": teams["id"]},
+    )
+    assert bench.status_code == 201, bench.text
+    assert bench.json()["view_set_id"] == companies["id"]
+
+    retyped = client.patch(f"/api/project-groups/{altera['id']}", json={"kind": "department"})
+    assert retyped.status_code == 200, retyped.text
+    assert retyped.json()["kind"] == "department"
+    assert retyped.json()["view_set_id"] is None
+
+    explicit = client.patch(
+        f"/api/project-groups/{radio['id']}",
+        json={"kind": "company", "view_set_id": teams["id"]},
+    )
+    assert explicit.status_code == 200, explicit.text
+    assert explicit.json()["view_set_id"] == teams["id"]
+
+    released = client.patch(f"/api/view-sets/{companies['id']}", json={"kinds": []})
+    assert released.status_code == 200, released.text
+    assert released.json()["kinds"] == []
+    rows = by_name()
+    assert rows["Bench"]["view_set_id"] is None
+    assert rows["Radio"]["view_set_id"] == teams["id"]
+    assert rows["Labs"]["view_set_id"] == teams["id"]
+    assert rows["Altera"]["view_set_id"] is None
+
+    departments = client.patch(
+        f"/api/view-sets/{teams['id']}",
+        json={"kinds": ["workstream", "department"]},
+    )
+    assert departments.status_code == 200, departments.text
+    assert departments.json()["kinds"] == ["department", "workstream"]
+    rows = by_name()
+    assert rows["Altera"]["view_set_id"] == teams["id"]
+    assert rows["Labs"]["view_set_id"] == teams["id"]
+    assert rows["Bench"]["view_set_id"] == teams["id"]
+    assert rows["Radio"]["view_set_id"] == teams["id"]
+
+    programs = client.post("/api/view-sets", json={"name": "Programs", "kinds": ["company"]})
+    assert programs.status_code == 201, programs.text
+    assert programs.json()["kinds"] == ["company"]
+    assert by_name()["Radio"]["view_set_id"] == programs.json()["id"]
+
+    duplicate = client.patch(
+        f"/api/view-sets/{companies['id']}",
+        json={"kinds": ["company", "company"]},
+    )
+    assert duplicate.status_code == 422
+    invalid = client.patch(f"/api/view-sets/{companies['id']}", json={"kinds": ["team"]})
+    assert invalid.status_code == 422
+
+
 def test_project_list_filters_by_view_set(client):
     companies = client.post("/api/view-sets", json={"name": "Companies"}).json()
     teams = client.post("/api/view-sets", json={"name": "Teams"}).json()
