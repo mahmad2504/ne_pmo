@@ -51,6 +51,15 @@ const VIEW_KINDS = [
   { value: 'department', label: 'Department' },
   { value: 'workstream', label: 'Workstream' },
 ];
+const VIEW_KIND_ORDER = new Map(VIEW_KINDS.map((item, index) => [item.value, index]));
+
+function viewsByType(items) {
+  return [...items].sort((left, right) => {
+    const leftRank = VIEW_KIND_ORDER.get(left.kind) ?? VIEW_KIND_ORDER.size;
+    const rightRank = VIEW_KIND_ORDER.get(right.kind) ?? VIEW_KIND_ORDER.size;
+    return leftRank - rightRank;
+  });
+}
 
 function sectionViews(projects, catalog) {
   return [
@@ -862,9 +871,10 @@ export default function ProjectsPage({
     if (subsHideTimer.current != null) window.clearTimeout(subsHideTimer.current);
   }, []);
   const showSets = viewSets.length > 0 && !resourceId;
-  const visibleGroups = !showSets || setId === 'all'
+  const listedGroups = !showSets || setId === 'all'
     ? groups
     : groups.filter((item) => String(item.view_set_id) === setId);
+  const visibleGroups = namedSet ? listedGroups : viewsByType(listedGroups);
 
   function selectListedView(viewId) {
     if (!viewId) {
@@ -1663,16 +1673,26 @@ export default function ProjectsPage({
             All
           </button>
         )}
-        {visibleGroups.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={String(item.id) === group ? 'view-bar__item view-bar__item--active' : 'view-bar__item'}
-            onClick={() => selectListedView(item.id)}
-          >
-            {item.name}
-          </button>
-        ))}
+        {visibleGroups.map((item) => {
+          const active = String(item.id) === group;
+          const kind = namedSet ? null : VIEW_KINDS.find((entry) => entry.value === item.kind);
+          const className = [
+            'view-bar__item',
+            active ? 'view-bar__item--active' : '',
+            kind ? `view-bar__item--${kind.value}` : '',
+          ].filter(Boolean).join(' ');
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={className}
+              title={kind ? kind.label : undefined}
+              onClick={() => selectListedView(item.id)}
+            >
+              {item.name}
+            </button>
+          );
+        })}
         {visibleGroups.length === 0 ? (
           <p className="view-bar__empty">{showSets ? 'No views in this group' : 'No views yet'}</p>
         ) : null}

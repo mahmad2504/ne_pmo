@@ -1119,6 +1119,73 @@ input[type="checkbox"], input[type="radio"] {
   border-color: var(--border);
   box-shadow: 0 1px 2px rgb(15 23 42 / 0.06);
 }
+.view-bar__item--company {
+  --view-ink: oklch(0.36 0.08 252);
+  --view-wash: oklch(0.55 0.09 252);
+}
+.view-bar__item--department {
+  --view-ink: oklch(0.34 0.07 188);
+  --view-wash: oklch(0.55 0.08 188);
+}
+.view-bar__item--workstream {
+  --view-ink: oklch(0.40 0.08 58);
+  --view-wash: oklch(0.62 0.09 58);
+}
+.view-bar__item--company,
+.view-bar__item--department,
+.view-bar__item--workstream {
+  color: var(--view-ink);
+  background: color-mix(in oklch, var(--view-wash) 16%, transparent);
+  border-color: color-mix(in oklch, var(--view-wash) 28%, transparent);
+}
+.view-bar__item--company:hover,
+.view-bar__item--department:hover,
+.view-bar__item--workstream:hover {
+  color: var(--view-ink);
+  background: color-mix(in oklch, var(--view-wash) 26%, transparent);
+}
+.view-bar__item--company.view-bar__item--active,
+.view-bar__item--department.view-bar__item--active,
+.view-bar__item--workstream.view-bar__item--active,
+.view-bar__item--company.view-bar__item--active:hover,
+.view-bar__item--department.view-bar__item--active:hover,
+.view-bar__item--workstream.view-bar__item--active:hover {
+  color: var(--view-ink);
+  background: var(--card);
+  border-color: color-mix(in oklch, var(--view-wash) 45%, var(--border));
+}
+.dark .view-bar__item--company {
+  --view-ink: oklch(0.82 0.06 252);
+  --view-wash: oklch(0.72 0.09 252);
+}
+.dark .view-bar__item--department {
+  --view-ink: oklch(0.82 0.06 188);
+  --view-wash: oklch(0.72 0.08 188);
+}
+.dark .view-bar__item--workstream {
+  --view-ink: oklch(0.84 0.07 58);
+  --view-wash: oklch(0.75 0.09 58);
+}
+.dark .view-bar__item--company,
+.dark .view-bar__item--department,
+.dark .view-bar__item--workstream {
+  background: color-mix(in oklch, var(--view-wash) 24%, transparent);
+  border-color: color-mix(in oklch, var(--view-wash) 36%, transparent);
+}
+.dark .view-bar__item--company:hover,
+.dark .view-bar__item--department:hover,
+.dark .view-bar__item--workstream:hover {
+  background: color-mix(in oklch, var(--view-wash) 34%, transparent);
+}
+.dark .view-bar__item--company.view-bar__item--active,
+.dark .view-bar__item--department.view-bar__item--active,
+.dark .view-bar__item--workstream.view-bar__item--active,
+.dark .view-bar__item--company.view-bar__item--active:hover,
+.dark .view-bar__item--department.view-bar__item--active:hover,
+.dark .view-bar__item--workstream.view-bar__item--active:hover {
+  background: var(--card);
+  border-color: color-mix(in oklch, var(--view-wash) 50%, var(--border));
+}
 .view-bar + .view-bar { margin-top: -0.45rem; }
 .view-bar__empty {
   margin: 0;
