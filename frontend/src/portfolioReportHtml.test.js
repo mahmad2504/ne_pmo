@@ -55,6 +55,64 @@ test('exported view sections match project view rules', () => {
   assert.equal(html.includes('expand-sections'), true);
 });
 
+test('a project that has never reported shows the awaiting status', () => {
+  const html = buildViewReportHtml({
+    name: 'KM',
+    project_count: 3,
+    engineers: [],
+    projects: [
+      {
+        id: 87,
+        name: 'KM STA',
+        description: '',
+        reports_with_pmo: true,
+        status_text: 'Awaiting the first status report.',
+        status_at: null,
+        stale: true,
+        resources: [],
+        sub_projects: [],
+        views: [],
+      },
+      {
+        id: 30,
+        name: 'DFD DV',
+        description: '',
+        reports_with_pmo: true,
+        status_text: 'Older update',
+        status_at: '2020-01-01T00:00:00Z',
+        stale: true,
+        resources: [],
+        sub_projects: [],
+        views: [],
+      },
+      {
+        id: 31,
+        name: 'Blank',
+        description: '',
+        reports_with_pmo: true,
+        status_text: null,
+        status_at: '2020-01-01T00:00:00Z',
+        stale: true,
+        resources: [],
+        sub_projects: [],
+        views: [],
+      },
+    ],
+  }, new Date('2026-12-14T12:00:00Z'));
+
+  const sta = html.slice(html.indexOf('>KM STA<'), html.indexOf('>DFD DV<'));
+  assert.match(sta, /class="st st-stale"/);
+  assert.match(sta, /Awaiting the first status report\./);
+  assert.equal(sta.includes('No update for this week'), false);
+  const dfd = html.slice(html.indexOf('>DFD DV<'), html.indexOf('>Blank<'));
+  assert.match(dfd, /class="st st-stale"/);
+  assert.match(dfd, /No update for this week/);
+  const blank = html.slice(html.indexOf('>Blank<'), html.indexOf('id="shared-data"'));
+  assert.match(blank, /class="st st-stale"/);
+  assert.match(blank, /No update for this week/);
+  assert.equal(blank.includes('Awaiting the first status report.'), false);
+});
+
 test('pdf attachment links show at most 20 characters', () => {
   const longName = 'APEX_Weekly_Jira_Report_2026-12-07_2026-12-13.pdf';
   const shortName = 'short-notes-file.pdf';

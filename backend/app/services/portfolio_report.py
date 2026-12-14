@@ -23,6 +23,7 @@ from app.roles import LIFECYCLE, ReportFlag
 
 OMITTED_STATUSES = frozenset({"assessment"})
 NOT_WITH_PMO = "Status not available. Reporting is not with PMO."
+AWAITING_FIRST_REPORT = "Awaiting the first status report."
 STATUS_LABELS = dict(LIFECYCLE)
 FLAG_LABELS = {
     ReportFlag.risk.value: "Risk",
@@ -176,16 +177,26 @@ def _status_fields(
             "flag_label": None,
             "attachments": [],
         }
-    text = _status_html(report.body) if report is not None else ""
-    flag = report.flag if report is not None else None
+    if report is None:
+        return {
+            "reports_with_pmo": True,
+            "status_text": AWAITING_FIRST_REPORT,
+            "status_at": None,
+            "stale": True,
+            "flag": None,
+            "flag_label": None,
+            "attachments": [],
+        }
+    text = _status_html(report.body)
+    overdue = _stale(report.created_at, cadence, now)
     return {
         "reports_with_pmo": True,
         "status_text": text or None,
-        "status_at": iso(report.created_at) if report is not None and text else None,
-        "stale": bool(text) and _stale(report.created_at if report else None, cadence, now),
-        "flag": flag if text else None,
-        "flag_label": FLAG_LABELS.get(flag) if text and flag else None,
-        "attachments": _attachment_rows(report) if report is not None and text else [],
+        "status_at": iso(report.created_at) if text or overdue else None,
+        "stale": overdue,
+        "flag": report.flag if text else None,
+        "flag_label": FLAG_LABELS.get(report.flag) if text and report.flag else None,
+        "attachments": _attachment_rows(report) if text else [],
     }
 
 

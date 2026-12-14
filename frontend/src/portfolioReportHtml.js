@@ -1289,6 +1289,12 @@ function statusMarkup(value) {
   return { lead: textBlock(lead), rest: rest ? textBlock(rest) : '', blocks: false };
 }
 
+function weekNote(project) {
+  return project.stale && project.status_at
+    ? '<p class="status-week-note">No update for this week</p>'
+    : '';
+}
+
 function statusCell(project, statuses) {
   if (!project.reports_with_pmo) {
     return {
@@ -1296,11 +1302,14 @@ function statusCell(project, statuses) {
       html: escapeHtml(project.status_text || 'Status not available. Reporting is not with PMO.'),
     };
   }
-  if (!project.status_text) return { className: 'st', html: '' };
+  const note = weekNote(project);
+  if (!project.status_text) {
+    if (!note) return { className: 'st', html: '' };
+    return { className: 'st st-stale', html: `<div class="status-stack">${note}</div>` };
+  }
   const parts = statusMarkup(project.status_text);
   if (!parts.lead && !parts.rest) return { className: 'st', html: '' };
   const flag = project.flag_label ? `<p class="work-risk-mark">${escapeHtml(project.flag_label)}</p>` : '';
-  const note = project.stale ? '<p class="status-week-note">No update for this week</p>' : '';
   const className = project.stale ? 'st st-stale' : 'st st-reported';
   const key = statusKey(project.id);
   const files = attachmentEntries(project);

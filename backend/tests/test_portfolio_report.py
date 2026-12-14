@@ -1,4 +1,6 @@
 import base64
+from datetime import datetime, timezone
+from types import SimpleNamespace
 
 from tests.conftest import create_department, create_designation, create_person, create_project
 
@@ -8,7 +10,22 @@ _PNG = base64.b64decode(
 _PDF = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
 
 from app.report_html import strip_leading_summary
-from app.services.portfolio_report import _status_html, combine_resources
+from app.services.portfolio_report import _status_fields, _status_html, combine_resources
+
+
+def test_empty_old_report_stays_delayed_without_the_awaiting_line():
+    now = datetime(2026, 12, 14, tzinfo=timezone.utc)
+    old = SimpleNamespace(body="   ", created_at=datetime(2020, 1, 1, tzinfo=timezone.utc), flag=None)
+    fields = _status_fields(old, reports_with_pmo=True, cadence=7, now=now, hide=False)
+    assert fields["status_text"] is None
+    assert fields["stale"] is True
+    assert fields["status_at"] is not None
+
+    recent = SimpleNamespace(body="   ", created_at=now, flag=None)
+    current = _status_fields(recent, reports_with_pmo=True, cadence=7, now=now, hide=False)
+    assert current["status_text"] is None
+    assert current["stale"] is False
+    assert current["status_at"] is None
 
 
 def test_combine_resources_sums_the_same_person():
@@ -193,6 +210,9 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
     shipped_row = altera_view["projects"][2]
     assert shipped_row["status"] == "completed"
     assert shipped_row["status_label"] == "Completed"
+    assert shipped_row["status_text"] == "Awaiting the first status report."
+    assert shipped_row["stale"] is True
+    assert shipped_row["status_at"] is None
     nimbus_row = altera_view["projects"][0]
     assert nimbus_row["description"] == "Parent chip"
     assert nimbus_row["status_label"] == "In Progress"
@@ -211,6 +231,7 @@ def test_portfolio_report_nests_views_and_skips_closed_work(client):
         },
     ]
     assert nimbus_row["status_text"] is None
+    assert nimbus_row["stale"] is False
     assert nimbus_row["attachments"] == []
     assert [
         (person["name"], person["department_name"], person["designation_name"], person["utilization_percent"])
