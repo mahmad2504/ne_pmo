@@ -71,6 +71,12 @@ def _reject_inherited(project: Project) -> None:
         raise AppError(422, "A sub-activity inherits this from its project")
 
 
+def _reject_archived(db: Session, project: Project) -> None:
+    root = _root_of(db, project)
+    if project.archived or root.archived:
+        raise AppError(422, "Restore the project before editing it.")
+
+
 def _root_of(db: Session, row: Project) -> Project:
     if row.parent_id is None:
         return row
@@ -127,7 +133,11 @@ def _resource_project_counts(db: Session, resource_ids: list[int]) -> dict[int, 
         return {}
     rows = db.execute(
         select(ProjectResource.resource_id, func.count())
-        .where(ProjectResource.resource_id.in_(resource_ids))
+        .join(Project, Project.id == ProjectResource.project_id)
+        .where(
+            ProjectResource.resource_id.in_(resource_ids),
+            Project.archived.is_(False),
+        )
         .group_by(ProjectResource.resource_id)
     ).all()
     return {resource_id: int(count) for resource_id, count in rows}
@@ -668,6 +678,7 @@ def _reject_incomplete_on_completed_project(parent: Project) -> None:
 
 def create_subproject(db: Session, project_id: int, body: SubProjectWrite) -> dict:
     parent = _require_project(db, project_id)
+    _reject_archived(db, parent)
     if parent.parent_id is not None:
         raise AppError(422, "A sub-activity cannot contain another sub-activity")
     if parent.status == "completed" and body.status.value != "completed":
@@ -688,11 +699,10 @@ def create_subproject(db: Session, project_id: int, body: SubProjectWrite) -> di
 
 def patch_project(db: Session, project_id: int, body: ProjectPatch) -> dict:
     row = _require_project(db, project_id)
+    _reject_archived(db, row)
     fields = body.model_fields_set
     if row.parent_id is not None and fields & {"reports_with_pmo", "report_cadence_days", "external_url", "tags"}:
         raise AppError(422, "A sub-activity inherits this from its project")
-    if row.archived and "status" in fields and body.status is not None and body.status.value != "completed":
-        raise AppError(422, "An archived project stays completed")
     if "status" in fields and body.status is not None:
         if row.parent_id is None and body.status.value == "completed" and _has_incomplete_subproject(db, row.id):
             raise AppError(422, "Complete every sub-activity before marking this project completed.")
@@ -743,6 +753,7 @@ def unarchive_project(db: Session, project_id: int) -> dict:
 
 def set_project_groups(db: Session, project_id: int, group_ids: list[int]) -> dict:
     project = _require_project(db, project_id)
+    _reject_archived(db, project)
     _reject_inherited(project)
     _replace_groups(db, project.id, group_ids)
     return _payload(db, project)
@@ -750,6 +761,7 @@ def set_project_groups(db: Session, project_id: int, group_ids: list[int]) -> di
 
 def set_project_all_section(db: Session, project_id: int, section_id: int | None) -> dict:
     project = _require_project(db, project_id)
+    _reject_archived(db, project)
     _reject_inherited(project)
     if section_id is not None and db.get(ProjectSection, section_id) is None:
         raise AppError(404, "Section not found")
@@ -760,6 +772,7 @@ def set_project_all_section(db: Session, project_id: int, section_id: int | None
 
 def set_project_section(db: Session, project_id: int, group_id: int, section_id: int | None) -> dict:
     project = _require_project(db, project_id)
+    _reject_archived(db, project)
     _reject_inherited(project)
     if db.get(ProjectGroup, group_id) is None:
         raise AppError(404, "View not found")
@@ -777,6 +790,7 @@ def set_project_section(db: Session, project_id: int, group_id: int, section_id:
 
 def move_project_group(db: Session, project_id: int, from_group_id: int, to_group_id: int) -> dict:
     project = _require_project(db, project_id)
+    _reject_archived(db, project)
     _reject_inherited(project)
     if db.get(ProjectGroup, from_group_id) is None or db.get(ProjectGroup, to_group_id) is None:
         raise AppError(404, "View not found")
@@ -794,12 +808,14 @@ def move_project_group(db: Session, project_id: int, from_group_id: int, to_grou
 
 def delete_project(db: Session, project_id: int) -> None:
     row = _require_project(db, project_id)
+    _reject_archived(db, row)
     db.delete(row)
     db.flush()
 
 
 def assign_resource(db: Session, project_id: int, body: AssignmentWrite) -> dict:
     project = _require_project(db, project_id)
+    _reject_archived(db, project)
     _reject_inherited(project)
     person = _require_resource(db, body.resource_id)
     if person.resigned:
@@ -826,6 +842,7 @@ def assign_resource(db: Session, project_id: int, body: AssignmentWrite) -> dict
 
 def update_assignment(db: Session, project_id: int, resource_id: int, body: AssignmentPatch) -> dict:
     project = _require_project(db, project_id)
+    _reject_archived(db, project)
     _reject_inherited(project)
     link = db.get(ProjectResource, (project_id, resource_id))
     if link is None:
@@ -844,6 +861,7 @@ def update_assignment(db: Session, project_id: int, resource_id: int, body: Assi
 
 def remove_assignment(db: Session, project_id: int, resource_id: int) -> dict:
     project = _require_project(db, project_id)
+    _reject_archived(db, project)
     _reject_inherited(project)
     link = db.get(ProjectResource, (project_id, resource_id))
     if link is None:
@@ -860,6 +878,7 @@ def move_assignment(db: Session, project_id: int, resource_id: int, body: MoveAs
     if has_project == has_unassigned:
         raise AppError(422, "Provide exactly one of to_project_id or unassigned")
     source = _require_project(db, project_id)
+    _reject_archived(db, source)
     _reject_inherited(source)
     person = _require_resource(db, resource_id)
     link = db.get(ProjectResource, (project_id, resource_id))
@@ -879,6 +898,7 @@ def move_assignment(db: Session, project_id: int, resource_id: int, body: MoveAs
         if body.to_project_id == project_id:
             raise AppError(422, "Cannot move a person onto the same project")
         destination = _require_project(db, body.to_project_id)
+        _reject_archived(db, destination)
         _reject_inherited(destination)
         if db.get(ProjectResource, (destination.id, resource_id)) is not None:
             raise AppError(409, "That person is already on the destination project")
@@ -917,6 +937,7 @@ def _require_contribution(db: Session, project_id: int, contribution_id: int):
     contribution = db.get(ProjectContribution, contribution_id)
     if contribution is None or contribution.project_id != project.id:
         raise AppError(404, "Contribution not found")
+    _reject_archived(db, project)
     return project, contribution
 
 
@@ -1053,6 +1074,7 @@ def list_status_reports(db: Session, project_id: int, limit: int | None, offset:
 
 def create_status_report(db: Session, project_id: int, body: StatusReportCreate) -> dict:
     project = _report_owner(db, project_id)
+    _reject_archived(db, project)
     now = utcnow()
     stamp = as_utc(body.created_at) if body.created_at is not None else now
     sub_project_id = _clean_sub_project(db, project, body.sub_project_id)
@@ -1082,6 +1104,7 @@ def _require_report(db: Session, project_id: int, report_id: int):
 
 def patch_status_report(db: Session, project_id: int, report_id: int, body: StatusReportPatch) -> dict:
     project, report = _require_report(db, project_id, report_id)
+    _reject_archived(db, project)
     now = utcnow()
     report.body = body.body
     if "created_at" in body.model_fields_set and body.created_at is not None:
@@ -1100,6 +1123,7 @@ def patch_status_report(db: Session, project_id: int, report_id: int, body: Stat
 
 def delete_status_report(db: Session, project_id: int, report_id: int) -> None:
     project, report = _require_report(db, project_id, report_id)
+    _reject_archived(db, project)
     db.delete(report)
     project.updated_at = utcnow()
     db.flush()
@@ -1115,6 +1139,7 @@ def _require_image(db: Session, project_id: int, report_id: int, image_id: int):
 
 def add_status_report_image(db: Session, project_id: int, report_id: int, upload) -> dict:
     project, report = _require_report(db, project_id, report_id)
+    _reject_archived(db, project)
     data = read_upload(upload)
     content_type = sniff_image(data)
     count = db.scalar(
@@ -1156,6 +1181,7 @@ def read_status_report_image(db: Session, project_id: int, report_id: int, image
 
 def delete_status_report_image(db: Session, project_id: int, report_id: int, image_id: int) -> None:
     project, report, image = _require_image(db, project_id, report_id, image_id)
+    _reject_archived(db, project)
     db.delete(image)
     now = utcnow()
     report.updated_at = now
@@ -1173,6 +1199,7 @@ def _require_pdf(db: Session, project_id: int, report_id: int, pdf_id: int):
 
 def add_status_report_pdf(db: Session, project_id: int, report_id: int, upload) -> dict:
     project, report = _require_report(db, project_id, report_id)
+    _reject_archived(db, project)
     data = read_pdf_upload(upload)
     content_type = sniff_pdf(data)
     count = db.scalar(
@@ -1214,6 +1241,7 @@ def read_status_report_pdf(db: Session, project_id: int, report_id: int, pdf_id:
 
 def delete_status_report_pdf(db: Session, project_id: int, report_id: int, pdf_id: int) -> None:
     project, report, pdf = _require_pdf(db, project_id, report_id, pdf_id)
+    _reject_archived(db, project)
     db.delete(pdf)
     now = utcnow()
     report.updated_at = now
@@ -1266,6 +1294,7 @@ def list_notes(db: Session, project_id: int, limit: int | None, offset: int) -> 
 
 def create_note(db: Session, project_id: int, body: NoteCreate) -> dict:
     project = _require_project(db, project_id)
+    _reject_archived(db, project)
     now = utcnow()
     stamp = as_utc(body.created_at) if body.created_at is not None else now
     _reject_duplicate_note(db, project.id, stamp)
@@ -1286,6 +1315,7 @@ def _require_note(db: Session, project_id: int, note_id: int):
     note = db.get(ProjectNote, note_id)
     if note is None or note.project_id != project.id:
         raise AppError(404, "Note not found")
+    _reject_archived(db, project)
     return project, note
 
 
@@ -1340,6 +1370,7 @@ def list_milestones(db: Session, project_id: int) -> dict:
 
 def create_milestone(db: Session, project_id: int, body: MilestoneCreate) -> dict:
     project = _require_project(db, project_id)
+    _reject_archived(db, project)
     now = utcnow()
     row = ProjectMilestone(
         project_id=project.id,
@@ -1360,6 +1391,7 @@ def _require_milestone(db: Session, project_id: int, milestone_id: int):
     row = db.get(ProjectMilestone, milestone_id)
     if row is None or row.project_id != project.id:
         raise AppError(404, "Milestone not found")
+    _reject_archived(db, project)
     return project, row
 
 

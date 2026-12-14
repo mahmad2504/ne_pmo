@@ -15,6 +15,7 @@ LIFECYCLE: list[tuple[str, str]] = [
     ("assessment", "Assessment"),
     ("in_progress", "In Progress"),
     ("blocked", "Blocked"),
+    ("dormant", "Dormant"),
     ("closing", "Closing"),
     ("completed", "Completed"),
 ]
@@ -34,6 +35,7 @@ class Lifecycle(str, Enum):
     assessment = "assessment"
     in_progress = "in_progress"
     blocked = "blocked"
+    dormant = "dormant"
     closing = "closing"
     completed = "completed"
 

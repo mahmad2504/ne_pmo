@@ -71,6 +71,81 @@ def test_cadence_labels_and_archive(client):
     assert cleared.json()["tags"] == []
 
 
+def test_archived_project_cannot_be_edited(client):
+    department = create_department(client)
+    ada = create_person(client, name="Ada", email="ada@example.com", department_id=department["id"])
+    project = create_project(client, name="Nimbus")
+    child = client.post(
+        f"/api/projects/{project['id']}/sub-projects",
+        json={"name": "Bring-up", "status": "completed"},
+    )
+    assert child.status_code == 201, child.text
+    child_id = child.json()["id"]
+    assigned = client.post(
+        f"/api/projects/{project['id']}/resources",
+        json={"resource_id": ada["id"]},
+    )
+    assert assigned.status_code == 200, assigned.text
+    report = client.post(f"/api/projects/{project['id']}/status-reports", json={"body": "Shipped"})
+    assert report.status_code == 201, report.text
+    note = client.post(f"/api/projects/{project['id']}/notes", json={"body": "Done"})
+    assert note.status_code == 201, note.text
+    milestone = client.post(
+        f"/api/projects/{project['id']}/milestones",
+        json={"name": "Tapeout", "target_date": "2026-06-01"},
+    )
+    assert milestone.status_code == 201, milestone.text
+    view = client.post("/api/project-groups", json={"name": "Chips", "kind": "workstream"})
+    assert view.status_code == 201, view.text
+
+    completed = client.patch(f"/api/projects/{project['id']}", json={"status": "completed"})
+    assert completed.status_code == 200, completed.text
+    archived = client.post(f"/api/projects/{project['id']}/archive")
+    assert archived.status_code == 200, archived.text
+
+    detail = "Restore the project before editing it."
+    blocked = [
+        client.patch(f"/api/projects/{project['id']}", json={"name": "Renamed"}),
+        client.patch(f"/api/projects/{child_id}", json={"name": "Renamed"}),
+        client.post(f"/api/projects/{project['id']}/sub-projects", json={"name": "More", "status": "completed"}),
+        client.delete(f"/api/projects/{project['id']}"),
+        client.delete(f"/api/projects/{child_id}"),
+        client.post(f"/api/projects/{project['id']}/notes", json={"body": "Nope"}),
+        client.patch(f"/api/projects/{project['id']}/notes/{note.json()['id']}", json={"body": "Changed"}),
+        client.patch(
+            f"/api/projects/{project['id']}/status-reports/{report.json()['id']}",
+            json={"body": "Changed"},
+        ),
+        client.post(
+            f"/api/projects/{project['id']}/milestones",
+            json={"name": "Another", "target_date": "2026-07-01"},
+        ),
+        client.patch(
+            f"/api/projects/{project['id']}/milestones/{milestone.json()['id']}",
+            json={"completed": True},
+        ),
+        client.delete(f"/api/projects/{project['id']}/resources/{ada['id']}"),
+        client.put(f"/api/projects/{project['id']}/groups", json={"group_ids": [view.json()["id"]]}),
+    ]
+    for response in blocked:
+        assert response.status_code == 422, response.text
+        assert response.json()["detail"] == detail
+
+    stored = client.get(f"/api/projects/{project['id']}")
+    assert stored.status_code == 200
+    assert stored.json()["name"] == "Nimbus"
+    assert stored.json()["archived"] is True
+    child_view = client.get(f"/api/projects/{child_id}")
+    assert child_view.status_code == 200
+    assert child_view.json()["archived"] is True
+
+    restored = client.post(f"/api/projects/{project['id']}/unarchive")
+    assert restored.status_code == 200
+    renamed = client.patch(f"/api/projects/{project['id']}", json={"name": "Nimbus again"})
+    assert renamed.status_code == 200
+    assert renamed.json()["name"] == "Nimbus again"
+
+
 def test_utilization_and_recorded_contribution(client):
     department = create_department(client)
     ada = create_person(client, name="Ada", email="ada@example.com", department_id=department["id"])
@@ -665,6 +740,11 @@ def test_sub_activities_inherit_project_and_share_reports(client):
     assert [row["name"] for row in found] == ["Nimbus"]
     assert found[0]["sub_activity_count"] == 1
 
+    blocked = client.delete(f"/api/projects/{project['id']}")
+    assert blocked.status_code == 422
+    assert blocked.json()["detail"] == "Restore the project before editing it."
+    assert client.get(f"/api/projects/{project['id']}").status_code == 200
+    assert client.post(f"/api/projects/{project['id']}/unarchive").status_code == 200
     assert client.delete(f"/api/projects/{project['id']}").status_code == 204
     assert client.get(f"/api/projects/{again.json()['id']}").status_code == 404
 

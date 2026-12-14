@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { listProjects, unarchiveProject } from '../api.js';
+import { getProject, listProjects, unarchiveProject } from '../api.js';
+import ProjectUsersDialog, { UsersButton } from './ProjectUsersDialog.jsx';
 import { reportToneClass } from './reportTone.js';
 
 export default function ArchivePage({ canEdit, onOpenProject }) {
@@ -7,6 +8,7 @@ export default function ArchivePage({ canEdit, onOpenProject }) {
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [usersProject, setUsersProject] = useState(null);
 
   async function refresh(query = q) {
     setLoading(true);
@@ -30,6 +32,15 @@ export default function ArchivePage({ canEdit, onOpenProject }) {
     try {
       await unarchiveProject(project.id);
       await refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function openUsers(row) {
+    setError('');
+    try {
+      setUsersProject(await getProject(row.id));
     } catch (err) {
       setError(err.message);
     }
@@ -87,7 +98,9 @@ export default function ArchivePage({ canEdit, onOpenProject }) {
                     <span className="muted">—</span>
                   )}
                 </td>
-                <td>{row.resource_count}</td>
+                <td>
+                  <UsersButton count={row.resource_count} onClick={() => openUsers(row)} />
+                </td>
                 {canEdit ? (
                   <td className="row-actions">
                     {row.parent_id ? null : (
@@ -100,6 +113,13 @@ export default function ArchivePage({ canEdit, onOpenProject }) {
           </tbody>
         </table>
       )}
+      {usersProject ? (
+        <ProjectUsersDialog
+          project={usersProject}
+          canEdit={false}
+          onClose={() => setUsersProject(null)}
+        />
+      ) : null}
     </>
   );
 }

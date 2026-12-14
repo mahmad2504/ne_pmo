@@ -111,7 +111,7 @@ def _assignment_payloads(db: Session, resource_id: int) -> list[dict]:
     rows = db.execute(
         select(Project.id, Project.name, ProjectResource.project_role)
         .join(ProjectResource, ProjectResource.project_id == Project.id)
-        .where(ProjectResource.resource_id == resource_id)
+        .where(ProjectResource.resource_id == resource_id, Project.archived.is_(False))
         .order_by(func.lower(Project.name), Project.id)
     ).all()
     return [
@@ -192,13 +192,18 @@ def list_resources(
     if count:
         if count not in {"multiple", "single", "none"}:
             raise AppError(422, "Invalid project count")
-        assigned = select(ProjectResource.resource_id).group_by(ProjectResource.resource_id)
+        active = (
+            select(ProjectResource.resource_id)
+            .join(Project, Project.id == ProjectResource.project_id)
+            .where(Project.archived.is_(False))
+        )
+        grouped = active.group_by(ProjectResource.resource_id)
         if count == "multiple":
-            stmt = stmt.where(Resource.id.in_(assigned.having(func.count(ProjectResource.project_id) > 1)))
+            stmt = stmt.where(Resource.id.in_(grouped.having(func.count(ProjectResource.project_id) > 1)))
         elif count == "single":
-            stmt = stmt.where(Resource.id.in_(assigned.having(func.count(ProjectResource.project_id) == 1)))
+            stmt = stmt.where(Resource.id.in_(grouped.having(func.count(ProjectResource.project_id) == 1)))
         else:
-            stmt = stmt.where(~Resource.id.in_(select(ProjectResource.resource_id)))
+            stmt = stmt.where(~Resource.id.in_(active))
     rows = db.scalars(stmt.order_by(func.lower(Resource.name), Resource.id)).unique().all()
     return [_payload(db, row) for row in rows]
 

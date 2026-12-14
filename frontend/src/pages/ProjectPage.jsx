@@ -4,6 +4,7 @@ import CompanyLabel from '../components/CompanyLabel.jsx';
 import ChoiceCombobox from '../components/ViewCombobox.jsx';
 import {
   archiveProject,
+  unarchiveProject,
   assignResource,
   createMilestone,
   createNote,
@@ -551,6 +552,15 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
     }
   }
 
+  async function onRestore() {
+    setError('');
+    try {
+      remember(await unarchiveProject(projectId));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   async function onAssign(body) {
     setAssignBusy(true);
     setAssignError('');
@@ -862,7 +872,8 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
   if (!project || !form) return <p className="banner" role="alert">{error || 'Project not found'}</p>;
 
   const isSub = Boolean(project.parent_id);
-  const canEditShared = canEdit && !isSub;
+  const canChange = canEdit && !project.archived;
+  const canEditShared = canChange && !isSub;
   const subProjects = project.sub_projects || [];
   const completedSubs = subProjects.filter((item) => item.status === 'completed').length;
   const openSubs = subProjects.length - completedSubs;
@@ -905,28 +916,37 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
             </p>
           ) : null}
         </div>
-        {canEdit ? (
+        {canEdit && (project.archived ? !isSub : true) ? (
           <div className="header-actions">
-            {!isSub && project.status === 'completed' && !project.archived ? (
-              <button type="button" className="btn btn--secondary" onClick={onArchive}>Archive</button>
-            ) : null}
-            <button type="button" className="btn btn--danger" onClick={onDelete}>
-              {isSub ? 'Delete sub-activity' : 'Delete project'}
-            </button>
+            {project.archived ? (
+              <button type="button" className="btn btn--secondary" onClick={onRestore}>Restore</button>
+            ) : (
+              <>
+                {!isSub && project.status === 'completed' ? (
+                  <button type="button" className="btn btn--secondary" onClick={onArchive}>Archive</button>
+                ) : null}
+                <button type="button" className="btn btn--danger" onClick={onDelete}>
+                  {isSub ? 'Delete sub-activity' : 'Delete project'}
+                </button>
+              </>
+            )}
           </div>
         ) : null}
       </header>
+      {project.archived ? (
+        <p className="banner" role="status">This project is archived and read-only.</p>
+      ) : null}
       {error ? <p className="banner" role="alert">{error}</p> : null}
       <FoldSection title="Project details" defaultOpen>
       <section className="panel project-details">
-        {canEdit ? <p className="muted">Changes save when you leave a field.</p> : null}
+        {canChange ? <p className="muted">Changes save when you leave a field.</p> : null}
         {isSub ? <p className="muted">People, views, labels, and reporting settings come from {project.parent_name}.</p> : null}
         <div className="project-details__meta">
           <label>
             Name
             <input
               value={form.name}
-              disabled={!canEdit}
+              disabled={!canChange}
               onChange={(event) => {
                 const name = event.target.value;
                 draftRef.current = { ...draftRef.current, name };
@@ -937,7 +957,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
           </label>
           <label>
             Status
-            <select className={`status-select status-select--${project.status}`} value={project.status} disabled={!canEdit} onChange={(event) => onStatus(event.target.value)}>
+            <select className={`status-select status-select--${project.status}`} value={project.status} disabled={!canChange} onChange={(event) => onStatus(event.target.value)}>
               {lifecycle.map((item) => (
                 <option key={item.code} value={item.code} disabled={!isSub && item.code === 'completed' && openSubs > 0}>
                   {item.label}
@@ -980,7 +1000,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
               rows={5}
               placeholder="What this project covers"
               value={form.description}
-              disabled={!canEdit}
+              disabled={!canChange}
               onChange={(event) => {
                 const description = event.target.value;
                 draftRef.current = { ...draftRef.current, description };
@@ -1097,7 +1117,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
         summary={milestoneSummary}
         isEmpty={!milestoneForm && milestones.length === 0}
         empty="No milestones yet."
-        actionLabel={canEdit ? 'Add milestone' : undefined}
+        actionLabel={canChange ? 'Add milestone' : undefined}
         onAction={() => {
           setMilestoneError('');
           setMilestoneForm({ name: '', targetDate: '', completed: false });
@@ -1150,7 +1170,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
                 <th className="name-col">Name</th>
                 <th className="date-col">Date</th>
                 <th className="done-col">Done</th>
-                {canEdit ? <th className="actions-col" /> : null}
+                {canChange ? <th className="actions-col" /> : null}
               </tr>
             </thead>
             <tbody>
@@ -1167,12 +1187,12 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
                     <input
                       type="checkbox"
                       checked={item.completed}
-                      disabled={!canEdit || milestoneBusy}
+                      disabled={!canChange || milestoneBusy}
                       aria-label={`Done for ${item.name}`}
                       onChange={(event) => onToggleMilestone(item, event.target.checked)}
                     />
                   </td>
-                  {canEdit ? (
+                  {canChange ? (
                     <td className="actions-col">
                       <div className="row-actions">
                         <button
@@ -1210,7 +1230,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
           summary={subSummary}
           isEmpty={!subForm && subProjects.length === 0}
           empty="No sub-activities yet."
-          actionLabel={canEdit ? 'Add sub-activity' : undefined}
+          actionLabel={canChange ? 'Add sub-activity' : undefined}
           onAction={() => {
             setSubError('');
             setSubForm({ name: '', description: '', status: 'assessment' });
@@ -1262,7 +1282,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
                   <th className="name-col">Name</th>
                   <th className="desc-cell">Description</th>
                   <th className="status-col">Status</th>
-                  {canEdit ? <th className="actions-col" /> : null}
+                  {canChange ? <th className="actions-col" /> : null}
                 </tr>
               </thead>
               <tbody>
@@ -1275,7 +1295,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
                       {item.description ? <div className="desc-clamp">{item.description}</div> : <span className="muted">—</span>}
                     </td>
                     <td className="status-col">
-                      {canEdit ? (
+                      {canChange ? (
                         <select
                           className={`status-select status-select--${item.status}`}
                           aria-label={`Status for ${item.name}`}
@@ -1290,7 +1310,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
                         <span className={`status-text status-text--${item.status}`}>{statusLabel(item.status)}</span>
                       )}
                     </td>
-                    {canEdit ? (
+                    {canChange ? (
                       <td className="actions-col">
                         <div className="row-actions">
                           <button type="button" className="btn btn--danger btn--sm" onClick={() => onDeleteSub(item)}>
@@ -1412,8 +1432,8 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
         error={reportError}
         subProjects={project.sub_projects || []}
         defaultSubProjectId={isSub ? project.id : null}
-        onSave={canEdit ? onSaveReport : undefined}
-        onDelete={canEdit ? onDeleteReport : undefined}
+        onSave={canChange ? onSaveReport : undefined}
+        onDelete={canChange ? onDeleteReport : undefined}
         onPageChange={(page) => refreshReports(page)}
         onDirtyChange={(dirty) => {
           reportDirtyRef.current = Boolean(dirty);
@@ -1430,8 +1450,8 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
         pageSize={REPORT_PAGE_SIZE}
         busy={noteBusy}
         error={noteError}
-        onSave={canEdit ? onSaveNote : undefined}
-        onDelete={canEdit ? onDeleteNote : undefined}
+        onSave={canChange ? onSaveNote : undefined}
+        onDelete={canChange ? onDeleteNote : undefined}
         onPageChange={(page) => refreshNotes(page)}
         onDirtyChange={(dirty) => {
           noteDirtyRef.current = Boolean(dirty);
@@ -1512,7 +1532,7 @@ export default function ProjectPage({ projectId, canEdit, onClose, onOpenProject
           key={editingSub.id}
           activity={editingSub}
           lifecycle={lifecycle}
-          canEdit={canEdit}
+          canEdit={canChange}
           onClose={() => setEditingSub(null)}
           onSaved={onSubSaved}
         />

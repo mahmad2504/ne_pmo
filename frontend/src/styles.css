@@ -1200,6 +1200,7 @@ input[type="checkbox"], input[type="radio"] {
   border-radius: calc(var(--radius) - 2px);
   padding: 0.7rem 0.85rem;
 }
+.main > .banner { margin: 0 0 1.25rem; }
 .empty { color: var(--muted-foreground); }
 
 .login-screen {
@@ -1372,6 +1373,8 @@ input[type="checkbox"], input[type="radio"] {
 .status-text--closing { color: oklch(0.45 0.1 210); }
 .status-select--blocked,
 .status-text--blocked { color: var(--destructive); }
+.status-select--dormant,
+.status-text--dormant { color: oklch(0.46 0.05 285); }
 .status-select--completed,
 .status-text--completed { color: var(--muted-foreground); }
 .status-text--report-none { color: oklch(0.62 0 0); }
@@ -1878,6 +1881,8 @@ input[type="checkbox"], input[type="radio"] {
 .dark .status-text--closing { color: oklch(0.78 0.08 210); }
 .dark .status-select--blocked,
 .dark .status-text--blocked { color: var(--destructive); }
+.dark .status-select--dormant,
+.dark .status-text--dormant { color: oklch(0.76 0.05 285); }
 .dark .status-text--report-none { color: oklch(0.72 0 0); }
 .dark .status-text--report-current { color: oklch(0.75 0.12 205); }
 .dark .status-text--report-today { color: oklch(0.78 0.22 145); }

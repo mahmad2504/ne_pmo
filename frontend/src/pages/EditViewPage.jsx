@@ -172,7 +172,10 @@ export default function EditViewPage({ viewId, onGroupsChanged, onClose, onDelet
                   <input
                     type="checkbox"
                     checked={selected.has(project.id)}
-                    onChange={() => toggleProject(project.id)}
+                    disabled={project.archived}
+                    onChange={() => {
+                      if (!project.archived) toggleProject(project.id);
+                    }}
                   />
                   <span className="check-name">{project.name}</span>
                   {project.archived ? <span className="flag">Archived</span> : null}

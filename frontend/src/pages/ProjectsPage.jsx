@@ -665,7 +665,7 @@ function ProjectRow({
   ].filter(Boolean).join(' ') || undefined;
 
   function onContextMenu(event) {
-    if (!canPickSection) return;
+    if (!canPickSection || row.archived) return;
     event.preventDefault();
     onOpenMenu({
       projectId: row.id,
@@ -680,7 +680,7 @@ function ProjectRow({
     <tr className={rowClass} onContextMenu={onContextMenu}>
       {canArrange ? (
         <td className="drag-col">
-          {isSub ? null : (
+          {isSub || row.archived ? null : (
             <DragHandle
               name={row.name}
               onDragStart={(event) => onDragStart(event, row.id)}
@@ -749,7 +749,7 @@ function ProjectRow({
             type="button"
             className={`report-link status-text--report-${reportLink.status}`}
             title={reportLink.title}
-            aria-label={`${canEdit ? 'Edit' : 'View'} status report for ${row.name}`}
+            aria-label={`${canEdit && !row.archived ? 'Edit' : 'View'} status report for ${row.name}`}
             aria-haspopup="menu"
             aria-expanded={reportOpen}
             data-report-project={row.id}
@@ -1157,7 +1157,7 @@ export default function ProjectsPage({
   async function moveProjectToSection(projectId, sectionId) {
     if ((!openGroupId && !allMode) || projectId == null) return;
     const row = rows.find((item) => item.id === projectId);
-    if (!row) return;
+    if (!row || row.archived) return;
     const knownIds = new Set(sections.map((item) => item.id));
     const currentId = placedSectionId(row, openGroupId, knownIds);
     if (currentId === sectionId) return;
@@ -1328,7 +1328,14 @@ export default function ProjectsPage({
         return;
       }
       if (reports.length === 1) {
-        setReportView({ projectId: row.id, report: reports[0], subProjects, error: '', busy: false });
+        setReportView({
+          projectId: row.id,
+          report: reports[0],
+          subProjects,
+          archived: Boolean(row.archived),
+          error: '',
+          busy: false,
+        });
         return;
       }
       reportScrollY.current = null;
@@ -1340,6 +1347,7 @@ export default function ProjectsPage({
         name: row.name,
         reports,
         subProjects,
+        archived: Boolean(row.archived),
         x: rect ? rect.left : 0,
         y: rect ? rect.bottom + 4 : 0,
       });
@@ -1349,6 +1357,7 @@ export default function ProjectsPage({
         projectId: row.id,
         report: null,
         subProjects: [],
+        archived: Boolean(row.archived),
         error: err.message || 'Could not load the status report.',
         busy: false,
       });
@@ -1366,6 +1375,7 @@ export default function ProjectsPage({
       projectId: menu.projectId,
       report,
       subProjects: menu.subProjects || [],
+      archived: Boolean(menu.archived),
       error: '',
       busy: false,
     });
@@ -1906,7 +1916,7 @@ export default function ProjectsPage({
           key={editingSub.id}
           activity={editingSub}
           lifecycle={lifecycle}
-          canEdit={canEdit}
+          canEdit={canEdit && !editingSub.archived}
           onClose={() => setEditingSub(null)}
           onSaved={(saved) => {
             setRows((current) => current.map((row) => (
@@ -1921,7 +1931,7 @@ export default function ProjectsPage({
       {usersProject ? (
         <ProjectUsersDialog
           project={usersProject}
-          canEdit={canEdit && !usersProject.parent_id}
+          canEdit={canEdit && !usersProject.parent_id && !usersProject.archived}
           onClose={() => setUsersProject(null)}
           onUpdated={(next) => {
             setUsersProject(next);
@@ -1941,9 +1951,9 @@ export default function ProjectsPage({
           subProjects={reportView.subProjects || []}
           error={reportView.error}
           busy={reportView.busy}
-          canEdit={canEdit}
-          onSave={canEdit ? saveOwnReport : undefined}
-          onDelete={canEdit ? deleteOwnReport : undefined}
+          canEdit={canEdit && !reportView.archived}
+          onSave={canEdit && !reportView.archived ? saveOwnReport : undefined}
+          onDelete={canEdit && !reportView.archived ? deleteOwnReport : undefined}
           onClose={closeOwnReport}
         />
       ) : null}

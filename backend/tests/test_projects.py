@@ -75,6 +75,21 @@ def test_project_can_be_blocked(client):
     assert reopened.json()["status"] == "in_progress"
 
 
+def test_project_can_be_dormant(client):
+    project = create_project(client, name="Nimbus")
+    catalog = client.get("/api/lifecycle")
+    assert catalog.status_code == 200
+    assert {"code": "dormant", "label": "Dormant"} in catalog.json()
+
+    dormant = client.patch(f"/api/projects/{project['id']}", json={"status": "dormant"})
+    assert dormant.status_code == 200, dormant.text
+    assert dormant.json()["status"] == "dormant"
+
+    resumed = client.patch(f"/api/projects/{project['id']}", json={"status": "in_progress"})
+    assert resumed.status_code == 200
+    assert resumed.json()["status"] == "in_progress"
+
+
 def test_project_search_update_and_delete(client):
     alpha = create_project(client, name="Alpha", description="Radio work")
     create_project(client, name="Beta")
@@ -189,6 +204,12 @@ def test_project_list_filters_by_resource(client):
     assert {row["name"] for row in listed.json()} == {"Nimbus", "Orbit"}
     orbit = next(row for row in listed.json() if row["name"] == "Orbit")
     assert orbit["archived"] is True
+
+    nimbus = client.get(f"/api/projects/{active['id']}").json()
+    ada_on_nimbus = next(row for row in nimbus["assignments"] if row["resource_id"] == ada["id"])
+    assert ada_on_nimbus["project_count"] == 1
+    person = client.get(f"/api/resources/{ada['id']}").json()
+    assert [item["project_name"] for item in person["assignments"]] == ["Nimbus"]
 
     open_list = client.get("/api/projects")
     assert "Orbit" not in {row["name"] for row in open_list.json()}
@@ -319,8 +340,13 @@ def test_multi_project_filter_keeps_people_on_more_than_one_project(client):
         client, name="Grace", email="grace@example.com", department_id=department["id"]
     )
     create_person(client, name="Lin", email="lin@example.com", department_id=department["id"])
+    mixed = create_person(client, name="Mina", email="mina@example.com", department_id=department["id"])
+    stored_only = create_person(
+        client, name="Otto", email="otto@example.com", department_id=department["id"]
+    )
     nimbus = create_project(client, name="Nimbus")
     orbit = create_project(client, name="Orbit")
+    legacy = create_project(client, name="Legacy", status="completed")
 
     assert client.post(
         f"/api/projects/{nimbus['id']}/resources", json={"resource_id": shared["id"]}
@@ -331,9 +357,19 @@ def test_multi_project_filter_keeps_people_on_more_than_one_project(client):
     assert client.post(
         f"/api/projects/{nimbus['id']}/resources", json={"resource_id": single["id"]}
     ).status_code == 200
+    assert client.post(
+        f"/api/projects/{nimbus['id']}/resources", json={"resource_id": mixed["id"]}
+    ).status_code == 200
+    assert client.post(
+        f"/api/projects/{legacy['id']}/resources", json={"resource_id": mixed["id"]}
+    ).status_code == 200
+    assert client.post(
+        f"/api/projects/{legacy['id']}/resources", json={"resource_id": stored_only["id"]}
+    ).status_code == 200
+    assert client.post(f"/api/projects/{legacy['id']}/archive").status_code == 200
 
     everyone = client.get("/api/resources")
-    assert {row["name"] for row in everyone.json()} == {"Ada", "Grace", "Lin"}
+    assert {row["name"] for row in everyone.json()} == {"Ada", "Grace", "Lin", "Mina", "Otto"}
 
     multiple = client.get("/api/resources", params={"project_count": "multiple"})
     assert multiple.status_code == 200
@@ -341,12 +377,13 @@ def test_multi_project_filter_keeps_people_on_more_than_one_project(client):
     assert len(multiple.json()[0]["assignments"]) == 2
 
     one = client.get("/api/resources", params={"project_count": "single"})
-    assert [row["name"] for row in one.json()] == ["Grace"]
-    assert len(one.json()[0]["assignments"]) == 1
+    assert [row["name"] for row in one.json()] == ["Grace", "Mina"]
+    mina = next(row for row in one.json() if row["name"] == "Mina")
+    assert [item["project_name"] for item in mina["assignments"]] == ["Nimbus"]
 
     none = client.get("/api/resources", params={"project_count": "none"})
-    assert [row["name"] for row in none.json()] == ["Lin"]
-    assert none.json()[0]["assignments"] == []
+    assert [row["name"] for row in none.json()] == ["Lin", "Otto"]
+    assert all(row["assignments"] == [] for row in none.json())
 
     invalid = client.get("/api/resources", params={"project_count": "many"})
     assert invalid.status_code == 422
