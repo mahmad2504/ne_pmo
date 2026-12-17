@@ -1,6 +1,8 @@
 """Export and import a restorable tar.gz of the workspace, images, and Keycloak."""
 
+import base64
 import http.client
+import io
 import json
 import os
 import re
@@ -136,9 +138,10 @@ def publish_archive(archive: Path) -> tuple[str | None, str | None]:
     user = os.environ.get("BACKUP_SCP_USER", "").strip()
     password = os.environ.get("BACKUP_SCP_PASSWORD", "")
     key = os.environ.get("BACKUP_SCP_KEY", "").strip()
-    if not user or (password == "" and not key):
+    key_data = _scp_key_data()
+    if not user or (password == "" and not key and not key_data):
         raise AppError(500, "Backup upload is missing a login.")
-    if key and not Path(key).is_file():
+    if key and not key_data and not Path(key).is_file():
         raise AppError(500, "Backup upload key was not found.")
     port = _scp_port()
     remote_dir = _remote_directory()
@@ -148,7 +151,14 @@ def publish_archive(archive: Path) -> tuple[str | None, str | None]:
     for host in hosts:
         try:
             client = _sftp_session(
-                {"host": host, "port": port, "user": user, "password": password, "key": key}
+                {
+                    "host": host,
+                    "port": port,
+                    "user": user,
+                    "password": password,
+                    "key": key,
+                    "key_data": key_data,
+                }
             )
             try:
                 sftp = client.open_sftp()
@@ -211,18 +221,50 @@ def _remote_directory() -> str:
     return text
 
 
+def _scp_key_data() -> str:
+    """Return the private key from BACKUP_SCP_KEY_DATA, or an empty string."""
+    raw = os.environ.get("BACKUP_SCP_KEY_DATA", "").strip().strip('"')
+    if not raw:
+        return ""
+    if raw.startswith("-----BEGIN "):
+        text = raw.replace("\\n", "\n")
+    else:
+        try:
+            decoded = base64.b64decode(raw, validate=True)
+            text = decoded.decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            raise AppError(500, "Backup upload key could not be read.") from None
+    if "PRIVATE KEY" not in text:
+        raise AppError(500, "Backup upload key could not be read.")
+    return text
+
+
 def _load_private_key(path: str, password: str):
+    def load(loader, passphrase):
+        return loader.from_private_key_file(path, password=passphrase)
+
+    return _read_private_key(password, load)
+
+
+def _load_private_key_text(text: str, password: str):
+    return _read_private_key(
+        password,
+        lambda loader, passphrase: loader.from_private_key(io.StringIO(text), password=passphrase),
+    )
+
+
+def _read_private_key(password: str, load):
     import paramiko
     from paramiko.ssh_exception import PasswordRequiredException, SSHException
 
     for loader in (paramiko.Ed25519Key, paramiko.RSAKey, paramiko.ECDSAKey):
         try:
-            return loader.from_private_key_file(path)
+            return load(loader, None)
         except PasswordRequiredException:
             if password == "":
                 raise AppError(500, "Backup upload key needs a passphrase.") from None
             try:
-                return loader.from_private_key_file(path, password=password)
+                return load(loader, password)
             except SSHException:
                 raise AppError(500, "Backup upload key could not be read.") from None
         except SSHException:
@@ -234,7 +276,12 @@ def _sftp_session(settings: dict):
     import paramiko
     from paramiko.ssh_exception import AuthenticationException, BadAuthenticationType, SSHException
 
-    key = _load_private_key(settings["key"], settings["password"]) if settings.get("key") else None
+    if settings.get("key_data"):
+        key = _load_private_key_text(settings["key_data"], settings["password"])
+    elif settings.get("key"):
+        key = _load_private_key(settings["key"], settings["password"])
+    else:
+        key = None
     methods: list[str] = []
     if key is not None:
         methods.append("key")

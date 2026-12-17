@@ -63,6 +63,7 @@ services:
       - ./data/report-pdfs:/app/data/report-pdfs
       - ./data:/host-data
       - /var/run/docker.sock:/var/run/docker.sock
+      - ${BACKUP_SCP_KEY_HOST:-C:/Users/Mumtaz/.ssh/id_ed25519}:/run/backup-ssh/id_ed25519:ro
     ports:
       - "8001:8000"
     depends_on:

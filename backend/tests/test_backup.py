@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 import shutil
@@ -309,6 +310,7 @@ def _scp_env(monkeypatch, *, host="10.182.0.10", password="q&secret#pass"):
     monkeypatch.setenv("BACKUP_SCP_USER", "mumtaz")
     monkeypatch.setenv("BACKUP_SCP_PASSWORD", password)
     monkeypatch.delenv("BACKUP_SCP_KEY", raising=False)
+    monkeypatch.delenv("BACKUP_SCP_KEY_DATA", raising=False)
     monkeypatch.setenv("BACKUP_SCP_DIR", "/home/mumtaz/backup")
 
 
@@ -412,6 +414,52 @@ def test_publish_sends_the_private_key_path(tmp_path, monkeypatch):
     publish_archive(archive)
     assert seen["key"] == str(key)
     assert seen["password"] == "q&secret#pass"
+
+
+def test_inline_key_and_key_file_load_without_a_passphrase(tmp_path):
+    paramiko = pytest.importorskip("paramiko")
+
+    from app.services.backup import _load_private_key, _load_private_key_text
+
+    generated = paramiko.Ed25519Key.generate()
+    buf = io.StringIO()
+    generated.write_private_key(buf)
+    text = buf.getvalue()
+    path = tmp_path / "id_ed25519"
+    path.write_text(text, encoding="utf-8")
+    from_text = _load_private_key_text(text, "")
+    from_file = _load_private_key(str(path), "")
+    assert from_text.get_base64() == generated.get_base64()
+    assert from_file.get_base64() == generated.get_base64()
+
+
+def test_publish_uses_inline_key_without_a_file(tmp_path, monkeypatch):
+    _scp_env(monkeypatch)
+    monkeypatch.setenv("BACKUP_SCP_KEY", str(tmp_path / "missing-key"))
+    material = "-----BEGIN OPENSSH PRIVATE KEY-----\ninline-key\n-----END OPENSSH PRIVATE KEY-----\n"
+    monkeypatch.setenv("BACKUP_SCP_KEY_DATA", base64.b64encode(material.encode()).decode())
+    archive = tmp_path / "ne-pmo-data.tar.gz"
+    archive.write_bytes(b"backup")
+    seen = {}
+
+    def capture(settings):
+        seen.update(settings)
+        return _FakeClient(_FakeSftp())
+
+    monkeypatch.setattr("app.services.backup._sftp_session", capture)
+    publish_archive(archive)
+    assert seen["key_data"] == material
+
+
+def test_publish_rejects_inline_key_that_is_not_a_key(tmp_path, monkeypatch):
+    _scp_env(monkeypatch)
+    monkeypatch.delenv("BACKUP_SCP_KEY", raising=False)
+    monkeypatch.setenv("BACKUP_SCP_KEY_DATA", base64.b64encode(b"not-a-key").decode())
+    archive = tmp_path / "ne-pmo-data.tar.gz"
+    archive.write_bytes(b"backup")
+    with pytest.raises(AppError) as caught:
+        publish_archive(archive)
+    assert caught.value.detail == "Backup upload key could not be read."
 
 
 def test_publish_reports_a_missing_key(tmp_path, monkeypatch):
