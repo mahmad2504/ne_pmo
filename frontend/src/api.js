@@ -56,7 +56,12 @@ async function api(path, options = {}) {
     }
     const blob = await response.blob();
     if (options.responseType === 'file') {
-      return { blob, filename: filenameFrom(response, options.fallbackName || 'download') };
+      return {
+        blob,
+        filename: filenameFrom(response, options.fallbackName || 'download'),
+        remotePath: response.headers.get('X-Backup-Path') || '',
+        remoteError: response.headers.get('X-Backup-Error') || '',
+      };
     }
     return blob;
   }
@@ -227,8 +232,10 @@ export const listProjectRoles = () => api('/api/project-roles');
 export const listLocations = () => api('/api/locations');
 export const listLifecycle = () => api('/api/lifecycle');
 export const portfolioReport = () => api('/api/portfolio-report');
+export const backupProgress = () => api('/api/backup/progress');
+
 export async function downloadBackup() {
-  const { blob, filename } = await api('/api/backup', {
+  const { blob, filename, remotePath, remoteError } = await api('/api/backup', {
     responseType: 'file',
     fallbackName: 'ne-pmo-data.tar.gz',
   });
@@ -240,6 +247,7 @@ export async function downloadBackup() {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+  return { remotePath, remoteError };
 }
 
 export function importBackup(file) {

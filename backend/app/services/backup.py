@@ -27,6 +27,8 @@ FORMAT = "ne-pmo-backup"
 VERSION = 1
 _ROOT_FILES = {"manifest.json", "pm.dump", "keycloak.dump"}
 _LOCK = threading.Lock()
+_PROGRESS_LOCK = threading.Lock()
+_PROGRESS = {"phase": "idle", "transferred": 0, "total": 0}
 _DB_NAME = re.compile(r"\A[A-Za-z_][A-Za-z0-9_]*\Z")
 
 SUCCESS = (
@@ -64,15 +66,38 @@ def postgres_settings() -> dict:
     }
 
 
-def archive_name(when: datetime | None = None) -> str:
+def archive_name(when: datetime | None = None, username: str = "") -> str:
     moment = when or datetime.now().astimezone()
-    return f"ne-pmo-data-{moment.strftime('%Y%m%d-%H%M%S')}.tar.gz"
+    stamp = moment.strftime("%Y%m%d-%H%M%S")
+    safe = _filename_username(username)
+    if safe:
+        return f"ne-pmo-data-{safe}-{stamp}.tar.gz"
+    return f"ne-pmo-data-{stamp}.tar.gz"
 
 
-def export_archive() -> tuple[Path, Callable[[], None]]:
+def _filename_username(username: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", username.strip())
+    cleaned = re.sub(r"-{2,}", "-", cleaned).strip(".-")
+    return cleaned[:64]
+
+
+def upload_status() -> dict:
+    with _PROGRESS_LOCK:
+        return dict(_PROGRESS)
+
+
+def _set_progress(phase: str, transferred: int = 0, total: int = 0) -> None:
+    with _PROGRESS_LOCK:
+        _PROGRESS["phase"] = phase
+        _PROGRESS["transferred"] = transferred
+        _PROGRESS["total"] = total
+
+
+def export_archive(username: str = "") -> tuple[Path, Callable[[], None], str | None, str | None]:
     settings = postgres_settings()
     if not _LOCK.acquire(blocking=False):
         raise AppError(409, "A backup is already running.")
+    _set_progress("preparing")
     work = Path(tempfile.mkdtemp(prefix="ne-pmo-export-"))
     try:
         when = datetime.now().astimezone()
@@ -81,20 +106,188 @@ def export_archive() -> tuple[Path, Callable[[], None]]:
         _dump(settings, settings["keycloak_db"], work / "keycloak.dump")
         _copy_tree(images_root(), work / "report-images")
         _copy_tree(pdfs_root(), work / "report-pdfs")
-        archive = work / archive_name(when)
+        archive = work / archive_name(when, username)
         with tarfile.open(archive, "w:gz") as tar:
             for name in ("manifest.json", "pm.dump", "keycloak.dump", "report-images", "report-pdfs"):
                 tar.add(work / name, arcname=name, recursive=True)
+        remote, warning = publish_archive(archive)
     except Exception:
+        _set_progress("idle")
         shutil.rmtree(work, ignore_errors=True)
         _LOCK.release()
         raise
 
     def finish() -> None:
+        _set_progress("idle")
         shutil.rmtree(work, ignore_errors=True)
         _LOCK.release()
 
-    return archive, finish
+    return archive, finish, remote, warning
+
+
+def publish_archive(archive: Path) -> tuple[str | None, str | None]:
+    """Upload the archive over SFTP. Skip when BACKUP_SCP_HOST is unset.
+
+    BACKUP_SCP_HOST may list more than one address, separated by commas.
+    """
+    hosts = _scp_hosts()
+    if not hosts:
+        return None, None
+    user = os.environ.get("BACKUP_SCP_USER", "").strip()
+    password = os.environ.get("BACKUP_SCP_PASSWORD", "")
+    key = os.environ.get("BACKUP_SCP_KEY", "").strip()
+    if not user or (password == "" and not key):
+        raise AppError(500, "Backup upload is missing a login.")
+    if key and not Path(key).is_file():
+        raise AppError(500, "Backup upload key was not found.")
+    port = _scp_port()
+    remote_dir = _remote_directory()
+    remote_path = str(PurePosixPath(remote_dir) / archive.name)
+    uploaded: list[str] = []
+    failures: list[str] = []
+    for host in hosts:
+        try:
+            client = _sftp_session(
+                {"host": host, "port": port, "user": user, "password": password, "key": key}
+            )
+            try:
+                sftp = client.open_sftp()
+                try:
+                    _ensure_remote_dir(sftp, remote_dir)
+                    size = archive.stat().st_size
+                    _set_progress("uploading", 0, size)
+
+                    def _on_transfer(transferred: int, total: int, _size: int = size) -> None:
+                        _set_progress("uploading", transferred, total or _size)
+
+                    sftp.put(str(archive), remote_path, callback=_on_transfer)
+                    _set_progress("uploading", size, size)
+                finally:
+                    sftp.close()
+            finally:
+                client.close()
+        except AppError:
+            raise
+        except Exception as exc:
+            failures.append(_upload_failure(host, exc))
+            continue
+        uploaded.append(f"{host}:{remote_path}" if len(hosts) > 1 else remote_path)
+    if not uploaded and failures:
+        raise AppError(502, " ".join(failures))
+    warning = " ".join(failures) if failures else None
+    return (", ".join(uploaded) if uploaded else None), warning
+
+
+def _upload_failure(host: str, exc: Exception) -> str:
+    detail = f"Could not upload the backup to {host}."
+    if type(exc).__name__ in {"AuthenticationException", "BadAuthenticationType"}:
+        detail += " The login was rejected."
+    return detail
+
+
+def _scp_hosts() -> list[str]:
+    return [part.strip() for part in os.environ.get("BACKUP_SCP_HOST", "").split(",") if part.strip()]
+
+
+def _scp_port() -> int:
+    raw = os.environ.get("BACKUP_SCP_PORT", "22").strip() or "22"
+    try:
+        port = int(raw)
+    except ValueError:
+        raise AppError(500, "Backup upload port is not valid.") from None
+    if port < 1 or port > 65535:
+        raise AppError(500, "Backup upload port is not valid.")
+    return port
+
+
+def _remote_directory() -> str:
+    raw = os.environ.get("BACKUP_SCP_DIR", "").strip() or "/home/mumtaz/backup"
+    path = PurePosixPath(raw)
+    if not path.is_absolute() or any(part == ".." for part in path.parts):
+        raise AppError(500, "Backup upload folder is not valid.")
+    text = path.as_posix()
+    if text != "/":
+        text = text.rstrip("/")
+    return text
+
+
+def _load_private_key(path: str, password: str):
+    import paramiko
+    from paramiko.ssh_exception import PasswordRequiredException, SSHException
+
+    for loader in (paramiko.Ed25519Key, paramiko.RSAKey, paramiko.ECDSAKey):
+        try:
+            return loader.from_private_key_file(path)
+        except PasswordRequiredException:
+            if password == "":
+                raise AppError(500, "Backup upload key needs a passphrase.") from None
+            try:
+                return loader.from_private_key_file(path, password=password)
+            except SSHException:
+                raise AppError(500, "Backup upload key could not be read.") from None
+        except SSHException:
+            continue
+    raise AppError(500, "Backup upload key could not be read.")
+
+
+def _sftp_session(settings: dict):
+    import paramiko
+    from paramiko.ssh_exception import AuthenticationException, BadAuthenticationType, SSHException
+
+    key = _load_private_key(settings["key"], settings["password"]) if settings.get("key") else None
+    methods: list[str] = []
+    if key is not None:
+        methods.append("key")
+    if settings["password"]:
+        methods.extend(["password", "keyboard-interactive"])
+    if not methods:
+        raise AppError(500, "Backup upload is missing a login.")
+    saved: Exception | None = None
+    for method in methods:
+        transport = paramiko.Transport((settings["host"], settings["port"]))
+        try:
+            transport.banner_timeout = 30
+            transport.start_client(timeout=30)
+            _authenticate(transport, settings["user"], settings["password"], key, method)
+            if not transport.is_authenticated():
+                raise AuthenticationException("authentication failed")
+            client = paramiko.SSHClient()
+            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+            client._transport = transport
+            return client
+        except (AuthenticationException, BadAuthenticationType, SSHException) as exc:
+            saved = exc
+            transport.close()
+    if saved is not None:
+        raise saved
+    raise AppError(500, "Backup upload is missing a login.")
+
+
+def _authenticate(transport, user: str, password: str, key, method: str) -> None:
+    if method == "key":
+        transport.auth_publickey(user, key)
+        return
+    if method == "password":
+        transport.auth_password(user, password)
+        return
+
+    def respond(_title, _instructions, prompts):
+        return [password for _prompt in prompts]
+
+    transport.auth_interactive(user, respond)
+
+
+def _ensure_remote_dir(sftp, remote_dir: str) -> None:
+    current = PurePosixPath("/")
+    for part in PurePosixPath(remote_dir).parts:
+        if part == "/":
+            continue
+        current = current / part
+        location = current.as_posix()
+        try:
+            sftp.stat(location)
+        except OSError:
+            sftp.mkdir(location)
 
 
 def spool_upload(source) -> Path:

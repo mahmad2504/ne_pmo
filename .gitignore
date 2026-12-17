@@ -7,3 +7,6 @@ data/
 backend/pm.db
 frontend/dist/
 reports/
+docker-compose.override.yml
+.env
+backups

@@ -5,3 +5,4 @@ psycopg[binary]>=3.2
 pydantic[email]>=2.10
 python-multipart>=0.0.12
 PyJWT[crypto]>=2.10
+paramiko>=3.5

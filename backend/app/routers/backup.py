@@ -9,13 +9,26 @@ from app.services import backup as service
 router = APIRouter(prefix="/api/backup", tags=["backup"])
 
 
-@router.get("", dependencies=[Depends(require_admin)])
-def export_backup():
-    archive, finish = service.export_archive()
+@router.get("/progress", dependencies=[Depends(require_admin)])
+def backup_progress():
+    return service.upload_status()
+
+
+@router.get("")
+def export_backup(user: dict = Depends(require_admin)):
+    username = str(user.get("preferred_username") or "")
+    archive, finish, remote, warning = service.export_archive(username)
+    headers = {}
+    if remote:
+        headers["X-Backup-Path"] = remote
+    if warning:
+        headers["X-Backup-Error"] = warning
+    headers = headers or None
     return FileResponse(
         archive,
         media_type="application/gzip",
         filename=archive.name,
+        headers=headers,
         background=BackgroundTask(finish),
     )
 
