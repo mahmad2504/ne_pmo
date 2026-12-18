@@ -2,6 +2,7 @@ import base64
 import io
 import json
 import shutil
+import stat
 import tarfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,6 +16,11 @@ from app.services.backup import (
     destination_for,
     export_archive,
     import_archive,
+    current_import,
+    describe_backup,
+    import_remote,
+    remember_import,
+    list_remote_backups,
     publish_archive,
     replace_report_images,
     upload_status,
@@ -123,6 +129,8 @@ def test_reader_cannot_export_or_import(client):
         files={"file": ("ne-pmo-data.tar.gz", b"nope", "application/gzip")},
     )
     assert response.status_code == 403
+    assert client.get("/api/backup/remote").status_code == 403
+    assert client.post("/api/backup/remote", json={"name": "ne-pmo-data.tar.gz"}).status_code == 403
 
 
 def test_export_needs_postgres(client, monkeypatch):
@@ -267,15 +275,48 @@ def test_replace_pdfs_swaps_after_prepare(tmp_path, monkeypatch):
     assert not (root / "old.pdf").exists()
 
 
+class _RemoteAttr:
+    def __init__(self, filename, size, mtime, mode):
+        self.filename = filename
+        self.st_size = size
+        self.st_mtime = mtime
+        self.st_mode = mode
+
+
 class _FakeSftp:
     def __init__(self):
         self.created: list[str] = []
         self.puts: list[str] = []
         self.existing: set[str] = set()
+        self.files: dict[str, bytes] = {}
+        self.entries: list = []
+        self.listed: list[str] = []
+        self.gets: list[str] = []
+        self.during: dict | None = None
+        self.missing_dir = False
 
     def stat(self, path):
+        if path in self.files:
+            data = self.files[path]
+            return _RemoteAttr(Path(path).name, len(data), 0, stat.S_IFREG)
         if path not in self.existing:
             raise FileNotFoundError(path)
+
+    def listdir_attr(self, path):
+        self.listed.append(path)
+        if self.missing_dir:
+            raise FileNotFoundError(path)
+        return list(self.entries)
+
+    def get(self, remote, local, callback=None):
+        self.gets.append(remote)
+        if remote not in self.files:
+            raise FileNotFoundError(remote)
+        data = self.files[remote]
+        Path(local).write_bytes(data)
+        if callback is not None:
+            callback(len(data), len(data))
+        self.during = upload_status()
 
     def mkdir(self, path):
         self.created.append(path)
@@ -505,6 +546,7 @@ def test_export_releases_lock_when_upload_fails(tmp_path, monkeypatch):
 
     monkeypatch.setattr("app.services.backup._dump", dump)
     monkeypatch.setattr("app.services.backup._copy_tree", copy_tree)
+    monkeypatch.setenv("HOST_DATA_DIR", str(tmp_path / "host"))
     _scp_env(monkeypatch)
 
     def fail(_settings):
@@ -514,10 +556,38 @@ def test_export_releases_lock_when_upload_fails(tmp_path, monkeypatch):
     with pytest.raises(AppError) as caught:
         export_archive()
     assert caught.value.status_code == 502
+    assert current_import() == []
     with pytest.raises(AppError) as again:
         export_archive()
     assert again.value.status_code == 502
     assert upload_status() == {"phase": "idle", "transferred": 0, "total": 0}
+
+
+def test_export_marks_the_new_backup_as_in_place(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:secret@localhost:5432/pm")
+    monkeypatch.setenv("POSTGRES_DB", "keycloak")
+    monkeypatch.setenv("HOST_DATA_DIR", str(tmp_path / "host"))
+    monkeypatch.setattr("app.services.backup.images_root", lambda: tmp_path / "images")
+    monkeypatch.setattr("app.services.backup.pdfs_root", lambda: tmp_path / "pdfs")
+
+    def dump(_settings, _dbname, dest):
+        dest.write_bytes(b"dump")
+
+    def copy_tree(_src, dest):
+        dest.mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr("app.services.backup._dump", dump)
+    monkeypatch.setattr("app.services.backup._copy_tree", copy_tree)
+    _scp_env(monkeypatch)
+    monkeypatch.setattr("app.services.backup._sftp_session", lambda _settings: _FakeClient(_FakeSftp()))
+    archive, finish, _remote, warning = export_archive("bob")
+    try:
+        assert warning is None
+        current = current_import()
+        assert current[0]["name"] == archive.name
+        assert current[0]["created_by"] == "bob"
+    finally:
+        finish()
 
 
 def test_replace_images_swaps_after_prepare(tmp_path, monkeypatch):
@@ -534,3 +604,259 @@ def test_replace_images_swaps_after_prepare(tmp_path, monkeypatch):
     assert (root / "4" / "9.png").read_bytes() == b"png"
     assert not (root / "old.txt").exists()
     assert not (tmp_path / "9.png").exists()
+
+
+def test_describe_backup_reads_the_creator_and_time():
+    assert describe_backup("ne-pmo-data-mumtaz-20261218-124600.tar.gz") == (
+        "mumtaz",
+        "2026-12-18T12:46:00",
+    )
+    assert describe_backup("ne-pmo-data-ada-lovelace-20261218-124600.tar.gz") == (
+        "ada-lovelace",
+        "2026-12-18T12:46:00",
+    )
+    assert describe_backup("ne-pmo-data-20261218-124600.tar.gz") == (None, "2026-12-18T12:46:00")
+    assert describe_backup("notes.tar.gz") == (None, None)
+
+
+def test_list_remote_backups_returns_archives_newest_first(monkeypatch):
+    _scp_env(monkeypatch)
+    sftp = _FakeSftp()
+    sftp.entries = [
+        _RemoteAttr("notes.txt", 10, 300, stat.S_IFREG),
+        _RemoteAttr("older.tar.gz", 20, 100, stat.S_IFREG),
+        _RemoteAttr("newer.tar.gz", 30, 200, stat.S_IFREG),
+        _RemoteAttr("subdir", 0, 400, stat.S_IFDIR),
+        _RemoteAttr("weird..name.tar.gz", 1, 500, stat.S_IFREG),
+    ]
+    monkeypatch.setattr("app.services.backup._sftp_session", lambda _settings: _FakeClient(sftp))
+    rows = list_remote_backups()
+    assert sftp.listed == ["/home/mumtaz/backup"]
+    assert [row["name"] for row in rows] == ["newer.tar.gz"]
+    assert rows[0]["size"] == 30
+    assert rows[0]["created_by"] is None
+    assert rows[0]["created_at"] is None
+    assert rows[0]["modified"].startswith("1970-01-01T00:03:20")
+
+
+def test_list_remote_backups_orders_by_creation_time(monkeypatch):
+    _scp_env(monkeypatch)
+    sftp = _FakeSftp()
+    sftp.entries = [
+        _RemoteAttr("ne-pmo-data-ada-20261217-090000.tar.gz", 20, 900, stat.S_IFREG),
+        _RemoteAttr("ne-pmo-data-mumtaz-20261218-124600.tar.gz", 30, 100, stat.S_IFREG),
+    ]
+    monkeypatch.setattr("app.services.backup._sftp_session", lambda _settings: _FakeClient(sftp))
+    rows = list_remote_backups()
+    assert [(row["created_by"], row["created_at"]) for row in rows] == [
+        ("mumtaz", "2026-12-18T12:46:00"),
+        ("ada", "2026-12-17T09:00:00"),
+    ]
+
+
+def test_list_keeps_the_in_place_backup_and_the_newest_of_each_other_person(tmp_path, monkeypatch):
+    _scp_env(monkeypatch)
+    monkeypatch.setenv("HOST_DATA_DIR", str(tmp_path))
+    remember_import("ne-pmo-data-bob-20261217-090000.tar.gz")
+    sftp = _FakeSftp()
+    sftp.entries = [
+        _RemoteAttr("ne-pmo-data-bob-20261217-090000.tar.gz", 10, 100, stat.S_IFREG),
+        _RemoteAttr("ne-pmo-data-bob-20261218-120000.tar.gz", 10, 200, stat.S_IFREG),
+        _RemoteAttr("ne-pmo-data-ada-20261216-080000.tar.gz", 10, 50, stat.S_IFREG),
+        _RemoteAttr("ne-pmo-data-ada-20261218-150000.tar.gz", 10, 300, stat.S_IFREG),
+    ]
+    monkeypatch.setattr("app.services.backup._sftp_session", lambda _settings: _FakeClient(sftp))
+    rows = list_remote_backups()
+    assert [row["name"] for row in rows] == [
+        "ne-pmo-data-ada-20261218-150000.tar.gz",
+        "ne-pmo-data-bob-20261217-090000.tar.gz",
+    ]
+
+
+def test_list_remote_backups_is_empty_when_the_folder_is_missing(monkeypatch):
+    _scp_env(monkeypatch)
+    sftp = _FakeSftp()
+    sftp.missing_dir = True
+    monkeypatch.setattr("app.services.backup._sftp_session", lambda _settings: _FakeClient(sftp))
+    assert list_remote_backups() == []
+
+
+def test_list_remote_backups_needs_a_server(monkeypatch):
+    monkeypatch.delenv("BACKUP_SCP_HOST", raising=False)
+    with pytest.raises(AppError) as caught:
+        list_remote_backups()
+    assert caught.value.status_code == 500
+    assert caught.value.detail == "No backup server is configured."
+
+
+def test_list_failure_hides_the_password(monkeypatch):
+    _scp_env(monkeypatch, password="q&secret#pass")
+
+    def boom(settings):
+        raise RuntimeError(settings["password"])
+
+    monkeypatch.setattr("app.services.backup._sftp_session", boom)
+    with pytest.raises(AppError) as caught:
+        list_remote_backups()
+    assert caught.value.status_code == 502
+    assert "q&secret#pass" not in caught.value.detail
+    assert "Could not list backups on 10.182.0.10." in caught.value.detail
+
+
+def test_list_uses_the_next_host_when_the_first_refuses(monkeypatch):
+    _scp_env(monkeypatch, host="10.182.0.10,10.182.0.5")
+    sftp = _FakeSftp()
+    sftp.entries = [_RemoteAttr("kept.tar.gz", 4, 10, stat.S_IFREG)]
+
+    class AuthenticationException(Exception):
+        pass
+
+    def capture(settings):
+        if settings["host"] == "10.182.0.10":
+            raise AuthenticationException(settings["password"])
+        return _FakeClient(sftp)
+
+    monkeypatch.setattr("app.services.backup._sftp_session", capture)
+    rows = list_remote_backups()
+    assert [row["name"] for row in rows] == ["kept.tar.gz"]
+
+
+def test_import_remote_rejects_path_names():
+    for name in ("../x.tar.gz", "/tmp/x.tar.gz", "a/b.tar.gz", "a\\b.tar.gz", "..tar.gz", "notes.txt"):
+        with pytest.raises(AppError) as caught:
+            import_remote(name)
+        assert caught.value.status_code == 400
+        assert caught.value.detail == "Choose a .tar.gz backup."
+
+
+def test_import_remote_refuses_when_a_backup_is_running():
+    from app.services.backup import _LOCK
+
+    assert _LOCK.acquire(blocking=False)
+    try:
+        with pytest.raises(AppError) as caught:
+            import_remote("ne-pmo-data.tar.gz")
+        assert caught.value.status_code == 409
+    finally:
+        _LOCK.release()
+
+
+def test_import_remote_downloads_then_restores(tmp_path, monkeypatch):
+    _scp_env(monkeypatch)
+    monkeypatch.setenv("HOST_DATA_DIR", str(tmp_path))
+    remote = "/home/mumtaz/backup/ne-pmo-data.tar.gz"
+    sftp = _FakeSftp()
+    sftp.files[remote] = b"archive-bytes"
+    monkeypatch.setattr("app.services.backup._sftp_session", lambda _settings: _FakeClient(sftp))
+    seen = {}
+
+    def hold(path):
+        seen["bytes"] = path.read_bytes()
+        seen["path"] = path
+        return "restored"
+
+    monkeypatch.setattr("app.services.backup._import_held", hold)
+    assert import_remote("ne-pmo-data.tar.gz") == "restored"
+    assert seen["bytes"] == b"archive-bytes"
+    assert sftp.gets == [remote]
+    assert sftp.during == {"phase": "downloading", "transferred": 13, "total": 13}
+    assert upload_status() == {"phase": "idle", "transferred": 0, "total": 0}
+    assert not seen["path"].exists()
+    assert current_import()[0]["name"] == "ne-pmo-data.tar.gz"
+
+
+def test_import_remote_reports_a_missing_file(monkeypatch):
+    _scp_env(monkeypatch, password="q&secret#pass")
+    sftp = _FakeSftp()
+    monkeypatch.setattr("app.services.backup._sftp_session", lambda _settings: _FakeClient(sftp))
+    with pytest.raises(AppError) as caught:
+        import_remote("missing.tar.gz")
+    assert caught.value.status_code == 404
+    assert caught.value.detail == "That backup was not found."
+    assert "q&secret#pass" not in caught.value.detail
+    assert upload_status()["phase"] == "idle"
+
+
+def test_remote_routes_list_and_import(client, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.backup.list_remote_backups",
+        lambda: [{"name": "a.tar.gz", "size": 4, "modified": "2026-12-18T00:00:00+00:00"}],
+    )
+
+    def fake(name):
+        return f"imported {name}"
+
+    monkeypatch.setattr("app.services.backup.import_remote", fake)
+    listed = client.get("/api/backup/remote")
+    assert listed.status_code == 200
+    assert listed.json()["backups"][0]["name"] == "a.tar.gz"
+    imported = client.post("/api/backup/remote", json={"name": "a.tar.gz"})
+    assert imported.status_code == 200
+    assert imported.json()["detail"] == "imported a.tar.gz"
+    assert listed.json()["current"] == []
+
+
+def test_current_import_is_missing_without_a_marker(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOST_DATA_DIR", str(tmp_path))
+    assert current_import() == []
+
+
+def test_remember_import_records_the_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOST_DATA_DIR", str(tmp_path))
+    saved = remember_import("ne-pmo-data-bob-20261218-124600.tar.gz")
+    assert saved["created_by"] == "bob"
+    assert saved["created_at"] == "2026-12-18T12:46:00"
+    again = current_import()
+    assert again[0]["name"] == saved["name"]
+    assert again[0]["imported_at"] == saved["imported_at"]
+    assert (tmp_path / "last-import.json").is_file()
+
+
+def test_remember_import_keeps_each_persons_backup(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOST_DATA_DIR", str(tmp_path))
+    remember_import("ne-pmo-data-bob-20261218-090000.tar.gz")
+    remember_import("ne-pmo-data-mahmad-20261218-100000.tar.gz")
+    names = {item["name"] for item in current_import()}
+    assert names == {
+        "ne-pmo-data-bob-20261218-090000.tar.gz",
+        "ne-pmo-data-mahmad-20261218-100000.tar.gz",
+    }
+    remember_import("ne-pmo-data-bob-20261218-110000.tar.gz")
+    names = {item["created_by"]: item["name"] for item in current_import()}
+    assert names["bob"] == "ne-pmo-data-bob-20261218-110000.tar.gz"
+    assert names["mahmad"] == "ne-pmo-data-mahmad-20261218-100000.tar.gz"
+
+
+def test_import_remote_refuses_the_backup_already_in_place(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOST_DATA_DIR", str(tmp_path))
+    remember_import("ne-pmo-data.tar.gz")
+    called = []
+    monkeypatch.setattr("app.services.backup._sftp_session", lambda settings: called.append(settings))
+    with pytest.raises(AppError) as caught:
+        import_remote("ne-pmo-data.tar.gz")
+    assert caught.value.status_code == 409
+    assert caught.value.detail == "This backup is already in place."
+    assert called == []
+
+
+def test_local_import_refuses_the_backup_already_in_place(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOST_DATA_DIR", str(tmp_path))
+    remember_import("ne-pmo-data.tar.gz")
+    response = client.post(
+        "/api/backup",
+        files={"file": ("ne-pmo-data.tar.gz", b"nope", "application/gzip")},
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "This backup is already in place."
+
+
+def test_remote_list_includes_the_current_backup(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOST_DATA_DIR", str(tmp_path))
+    remember_import("ne-pmo-data-bob-20261218-124600.tar.gz")
+    monkeypatch.setattr("app.services.backup.list_remote_backups", lambda: [])
+    response = client.get("/api/backup/remote")
+    assert response.status_code == 200
+    current = response.json()["current"]
+    assert current[0]["name"] == "ne-pmo-data-bob-20261218-124600.tar.gz"
+    assert current[0]["created_by"] == "bob"
+    assert current[0]["created_at"] == "2026-12-18T12:46:00"

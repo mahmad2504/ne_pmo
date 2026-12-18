@@ -8,7 +8,7 @@ _PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 )
 _MAX_IMAGE_BYTES = 4 * 1024 * 1024
-_MAX_PDF_BYTES = 12 * 1024 * 1024
+_MAX_PDF_BYTES = 20 * 1024 * 1024
 _PDF = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
 
 
@@ -540,7 +540,7 @@ def test_status_report_pdfs(client, tmp_path, monkeypatch):
         content=b"%PDF-" + (b"x" * _MAX_PDF_BYTES),
     )
     assert oversized.status_code == 422
-    assert "12 MB" in oversized.json()["detail"]
+    assert "20 MB" in oversized.json()["detail"]
     assert list(folder.iterdir()) == stored
 
     for _ in range(2):

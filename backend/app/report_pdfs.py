@@ -9,7 +9,7 @@ from sqlalchemy import event
 from app.errors import AppError
 from app.models import ProjectStatusReportPdf
 
-MAX_PDF_BYTES = 12 * 1024 * 1024
+MAX_PDF_BYTES = 20 * 1024 * 1024
 MAX_PDFS_PER_REPORT = 3
 
 _KEY = re.compile(r"\A(\d+)/(\d+)\.pdf\Z")
@@ -24,7 +24,7 @@ def pdfs_root() -> Path:
 
 def sniff_pdf(data: bytes) -> str:
     if len(data) > MAX_PDF_BYTES:
-        raise AppError(422, "PDF must be 12 MB or smaller")
+        raise AppError(422, "PDF must be 20 MB or smaller")
     if data.startswith(b"%PDF-"):
         return "application/pdf"
     raise AppError(422, "File must be a PDF")
@@ -51,7 +51,7 @@ def path_for_key(storage_key: str | None) -> Path | None:
 def read_upload(upload) -> bytes:
     data = upload.file.read(MAX_PDF_BYTES + 1)
     if len(data) > MAX_PDF_BYTES:
-        raise AppError(422, "PDF must be 12 MB or smaller")
+        raise AppError(422, "PDF must be 20 MB or smaller")
     return data
 
 

@@ -17,7 +17,7 @@ function calendarDaysBetween(earlierDay, laterDay) {
 }
 
 export function reportToneClass(project) {
-  if (project?.archived || project?.report_cadence_days == null) return '';
+  if (project?.archived || project?.status === 'assessment' || project?.report_cadence_days == null) return '';
   const reportDate = reportDay(project.latest_report_at);
   if (!reportDate) return 'report-tone report-tone--delay';
   const today = localToday();
@@ -29,7 +29,7 @@ export function reportToneClass(project) {
 }
 
 export function pmoReportStatus(project) {
-  if (project?.archived || !project?.reports_with_pmo || project.report_cadence_days == null) return '';
+  if (project?.archived || project?.status === 'assessment' || !project?.reports_with_pmo || project.report_cadence_days == null) return '';
   const reportDate = reportDay(project.latest_report_at);
   if (!reportDate) return 'late';
   const today = localToday();

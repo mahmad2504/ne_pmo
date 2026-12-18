@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -15,7 +16,7 @@ import threading
 import time
 import urllib.parse
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 from sqlalchemy.engine.url import make_url
@@ -32,6 +33,11 @@ _LOCK = threading.Lock()
 _PROGRESS_LOCK = threading.Lock()
 _PROGRESS = {"phase": "idle", "transferred": 0, "total": 0}
 _DB_NAME = re.compile(r"\A[A-Za-z_][A-Za-z0-9_]*\Z")
+_REMOTE_NAME = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,200}\.tar\.gz\Z", re.IGNORECASE)
+_ARCHIVE_STAMP = re.compile(
+    r"\Ane-pmo-data-(?:(?P<user>[A-Za-z0-9._-]{1,64})-)?(?P<stamp>\d{8}-\d{6})\.tar\.gz\Z",
+    re.IGNORECASE,
+)
 
 SUCCESS = (
     "Backup imported. Restart Keycloak so the restored accounts take effect, "
@@ -77,6 +83,99 @@ def archive_name(when: datetime | None = None, username: str = "") -> str:
     return f"ne-pmo-data-{stamp}.tar.gz"
 
 
+def describe_backup(name: str) -> tuple[str | None, str | None]:
+    """Read the creator and creation time stored in an export file name."""
+    match = _ARCHIVE_STAMP.fullmatch(name)
+    if match is None:
+        return None, None
+    user = match.group("user") or None
+    try:
+        moment = datetime.strptime(match.group("stamp"), "%Y%m%d-%H%M%S")
+    except ValueError:
+        return user, None
+    return user, moment.isoformat(timespec="seconds")
+
+
+ALREADY_IN_PLACE = "This backup is already in place."
+
+
+def _import_marker() -> Path | None:
+    host = os.environ.get("HOST_DATA_DIR", "").strip()
+    if not host:
+        return None
+    return Path(host) / "last-import.json"
+
+
+def _import_entry(name: str, imported_at: str) -> dict | None:
+    if not isinstance(name, str) or not name.strip():
+        return None
+    if not isinstance(imported_at, str) or not imported_at.strip():
+        return None
+    created_by, created_at = describe_backup(name.strip())
+    return {
+        "name": name.strip(),
+        "created_by": created_by,
+        "created_at": created_at,
+        "imported_at": imported_at.strip(),
+    }
+
+
+def _marker_entries(data: object) -> list[dict]:
+    if not isinstance(data, dict):
+        return []
+    raw = data.get("files")
+    if not isinstance(raw, list):
+        raw = [data] if "name" in data else []
+    entries = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        entry = _import_entry(item.get("name"), item.get("imported_at"))
+        if entry is not None:
+            entries.append(entry)
+    return entries
+
+
+def current_import() -> list[dict]:
+    path = _import_marker()
+    if path is None or not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return []
+    return _marker_entries(data)
+
+
+def remember_import(name: str) -> dict:
+    path = _import_marker()
+    if path is None:
+        raise AppError(500, "The data folder is not mounted.")
+    imported_at = datetime.now().astimezone().isoformat(timespec="seconds")
+    entry = _import_entry(name, imported_at)
+    if entry is None:
+        raise AppError(400, "Choose a .tar.gz backup.")
+    existing = []
+    if path.is_file():
+        try:
+            existing = _marker_entries(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            existing = []
+    kept = [item for item in existing if item["created_by"] != entry["created_by"]]
+    kept.append(entry)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps({"files": [{"name": item["name"], "imported_at": item["imported_at"]} for item in kept]}),
+        encoding="utf-8",
+    )
+    return entry
+
+
+def ensure_not_current(name: str) -> None:
+    if any(item["name"] == name for item in current_import()):
+        raise AppError(409, ALREADY_IN_PLACE)
+
+
 def _filename_username(username: str) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", username.strip())
     cleaned = re.sub(r"-{2,}", "-", cleaned).strip(".-")
@@ -113,6 +212,8 @@ def export_archive(username: str = "") -> tuple[Path, Callable[[], None], str | 
             for name in ("manifest.json", "pm.dump", "keycloak.dump", "report-images", "report-pdfs"):
                 tar.add(work / name, arcname=name, recursive=True)
         remote, warning = publish_archive(archive)
+        if _import_marker() is not None:
+            remember_import(archive.name)
     except Exception:
         _set_progress("idle")
         shutil.rmtree(work, ignore_errors=True)
@@ -193,6 +294,204 @@ def _upload_failure(host: str, exc: Exception) -> str:
     if type(exc).__name__ in {"AuthenticationException", "BadAuthenticationType"}:
         detail += " The login was rejected."
     return detail
+
+
+def _host_failure(host: str, exc: Exception, verb: str) -> str:
+    if verb == "list":
+        detail = f"Could not list backups on {host}."
+    elif verb == "download":
+        detail = f"Could not download the backup from {host}."
+    else:
+        detail = _upload_failure(host, exc)
+        return detail
+    if type(exc).__name__ in {"AuthenticationException", "BadAuthenticationType"}:
+        detail += " The login was rejected."
+    return detail
+
+
+def _scp_credentials() -> dict:
+    hosts = _scp_hosts()
+    if not hosts:
+        raise AppError(500, "No backup server is configured.")
+    user = os.environ.get("BACKUP_SCP_USER", "").strip()
+    password = os.environ.get("BACKUP_SCP_PASSWORD", "")
+    key = os.environ.get("BACKUP_SCP_KEY", "").strip()
+    key_data = _scp_key_data()
+    if not user or (password == "" and not key and not key_data):
+        raise AppError(500, "Backup upload is missing a login.")
+    if key and not key_data and not Path(key).is_file():
+        raise AppError(500, "Backup upload key was not found.")
+    return {
+        "hosts": hosts,
+        "port": _scp_port(),
+        "user": user,
+        "password": password,
+        "key": key,
+        "key_data": key_data,
+    }
+
+
+def _with_sftp(action: Callable, verb: str):
+    """Run action(sftp) on the first backup host that accepts the login."""
+    login = _scp_credentials()
+    failures: list[str] = []
+    for host in login["hosts"]:
+        try:
+            client = _sftp_session(
+                {
+                    "host": host,
+                    "port": login["port"],
+                    "user": login["user"],
+                    "password": login["password"],
+                    "key": login["key"],
+                    "key_data": login["key_data"],
+                }
+            )
+            try:
+                sftp = client.open_sftp()
+                try:
+                    return action(sftp)
+                finally:
+                    sftp.close()
+            finally:
+                client.close()
+        except AppError:
+            raise
+        except Exception as exc:
+            failures.append(_host_failure(host, exc, verb))
+            continue
+    raise AppError(502, " ".join(failures))
+
+
+def _remote_backup_name(name: str) -> str:
+    cleaned = name.strip()
+    if (
+        not cleaned
+        or "/" in cleaned
+        or "\\" in cleaned
+        or ".." in cleaned
+        or _REMOTE_NAME.fullmatch(cleaned) is None
+    ):
+        raise AppError(400, "Choose a .tar.gz backup.")
+    return cleaned
+
+
+def _missing_remote(exc: OSError) -> bool:
+    return isinstance(exc, FileNotFoundError) or getattr(exc, "errno", None) == 2
+
+
+def list_remote_backups() -> list[dict]:
+    return _with_sftp(_read_remote_backups, "list")
+
+
+def _read_remote_backups(sftp) -> list[dict]:
+    remote_dir = _remote_directory()
+    try:
+        entries = sftp.listdir_attr(remote_dir)
+    except OSError as exc:
+        if _missing_remote(exc):
+            return []
+        raise
+    rows = []
+    for entry in entries:
+        name = str(getattr(entry, "filename", "") or "")
+        mode = int(getattr(entry, "st_mode", 0) or 0)
+        if not name or name in {".", ".."}:
+            continue
+        if mode and not stat.S_ISREG(mode):
+            continue
+        if _REMOTE_NAME.fullmatch(name) is None or ".." in name:
+            continue
+        mtime = int(getattr(entry, "st_mtime", 0) or 0)
+        created_by, created_at = describe_backup(name)
+        rows.append(
+            {
+                "name": name,
+                "size": int(getattr(entry, "st_size", 0) or 0),
+                "modified": datetime.fromtimestamp(mtime, timezone.utc).isoformat(timespec="seconds"),
+                "created_by": created_by,
+                "created_at": created_at,
+                "_mtime": mtime,
+            }
+        )
+    rows.sort(key=lambda row: (row["created_at"] or "", row["_mtime"], row["name"]), reverse=True)
+    kept = _one_backup_per_person(rows)
+    for row in kept:
+        row.pop("_mtime", None)
+    return kept
+
+
+def _one_backup_per_person(rows: list[dict]) -> list[dict]:
+    """One file per creator. Each in-place file wins for that person; others keep their newest."""
+    current = current_import()
+    in_place_names = {item["name"] for item in current}
+    in_place_users = {item["created_by"] for item in current}
+    chosen: dict = {}
+    in_place_rows: dict = {}
+    for row in rows:
+        if row["name"] in in_place_names:
+            in_place_rows[row["created_by"]] = row
+            continue
+        if row["created_by"] in in_place_users:
+            continue
+        if row["created_by"] not in chosen:
+            chosen[row["created_by"]] = row
+    chosen.update(in_place_rows)
+    kept = list(chosen.values())
+    kept.sort(key=lambda row: (row["created_at"] or "", row["_mtime"], row["name"]), reverse=True)
+    return kept
+
+
+def import_remote(name: str) -> str:
+    filename = _remote_backup_name(name)
+    ensure_not_current(filename)
+    if not _LOCK.acquire(blocking=False):
+        raise AppError(409, "A backup is already running.")
+    saved: Path | None = None
+    try:
+        saved = _download_remote(filename)
+        _set_progress("importing")
+        detail = _import_held(saved)
+        remember_import(filename)
+        return detail
+    finally:
+        if saved is not None:
+            saved.unlink(missing_ok=True)
+        _set_progress("idle")
+        _LOCK.release()
+
+
+def _download_remote(name: str) -> Path:
+    remote_path = str(PurePosixPath(_remote_directory()) / name)
+    handle = tempfile.NamedTemporaryFile(prefix="ne-pmo-remote-", suffix=".tar.gz", delete=False)
+    path = Path(handle.name)
+    handle.close()
+
+    def fetch(sftp) -> None:
+        try:
+            info = sftp.stat(remote_path)
+        except OSError as exc:
+            if _missing_remote(exc):
+                raise AppError(404, "That backup was not found.") from exc
+            raise
+        mode = int(getattr(info, "st_mode", 0) or 0)
+        if mode and not stat.S_ISREG(mode):
+            raise AppError(404, "That backup was not found.")
+        size = int(getattr(info, "st_size", 0) or 0)
+        _set_progress("downloading", 0, size)
+
+        def _on_transfer(transferred: int, total: int, _size: int = size) -> None:
+            _set_progress("downloading", transferred, total or _size)
+
+        sftp.get(remote_path, str(path), callback=_on_transfer)
+        _set_progress("downloading", size or path.stat().st_size, size or path.stat().st_size)
+
+    try:
+        _with_sftp(fetch, "download")
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    return path
 
 
 def _scp_hosts() -> list[str]:
@@ -355,10 +654,17 @@ def spool_upload(source) -> Path:
 
 
 def import_archive(upload: Path) -> str:
-    settings = postgres_settings()
-    kind = archive_kind(upload)
     if not _LOCK.acquire(blocking=False):
         raise AppError(409, "A backup is already running.")
+    try:
+        return _import_held(upload)
+    finally:
+        _LOCK.release()
+
+
+def _import_held(upload: Path) -> str:
+    settings = postgres_settings()
+    kind = archive_kind(upload)
     extracted: Path | None = None
     try:
         if kind == "copy":
@@ -385,7 +691,6 @@ def import_archive(upload: Path) -> str:
     finally:
         if extracted is not None:
             shutil.rmtree(extracted, ignore_errors=True)
-        _LOCK.release()
     return SUCCESS
 
 

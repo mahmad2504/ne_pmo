@@ -256,6 +256,12 @@ export function importBackup(file) {
   return api('/api/backup', { method: 'POST', body: form });
 }
 
+export const listRemoteBackups = () => api('/api/backup/remote');
+
+export function importRemoteBackup(name) {
+  return api('/api/backup/remote', { method: 'POST', body: JSON.stringify({ name }) });
+}
+
 export const resourceReport = ({ resigned = false } = {}) => {
   const query = new URLSearchParams();
   if (resigned) query.set('resigned', 'true');

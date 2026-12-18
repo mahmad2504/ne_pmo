@@ -29,6 +29,22 @@ test('an archived project past its cadence is not late or overdue', () => {
   assert.equal(reportDelayLabel(archived), null);
 });
 
+test('an assessment project with no report is not late', () => {
+  const draft = project({ status: 'assessment' });
+  assert.equal(reportToneClass(draft), '');
+  assert.equal(pmoReportStatus(draft), '');
+  assert.equal(isDelayedReport(draft), false);
+  assert.equal(reportDelayLabel(draft), null);
+});
+
+test('an assessment project past its cadence is not late or overdue', () => {
+  const draft = project({ status: 'assessment', latest_report_at: '2020-01-01T00:00:00Z' });
+  assert.equal(reportToneClass(draft), '');
+  assert.equal(pmoReportStatus(draft), '');
+  assert.equal(isDelayedReport(draft), false);
+  assert.equal(reportDelayLabel(draft), null);
+});
+
 test('a live project with no report is late', () => {
   const live = project({});
   assert.equal(reportToneClass(live), 'report-tone report-tone--delay');

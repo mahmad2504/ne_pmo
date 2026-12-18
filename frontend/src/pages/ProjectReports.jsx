@@ -5,7 +5,7 @@ import RichTextEditor from './RichTextEditor.jsx';
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_IMAGES = 8;
-const MAX_PDF_BYTES = 12 * 1024 * 1024;
+const MAX_PDF_BYTES = 20 * 1024 * 1024;
 const MAX_PDFS = 3;
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
@@ -939,7 +939,7 @@ export default function ProjectReports({
         return;
       }
       if (file.size > MAX_PDF_BYTES) {
-        message = `${name} must be 12 MB or smaller.`;
+        message = `${name} must be 20 MB or smaller.`;
         return;
       }
       if (room <= 0) {
