@@ -165,8 +165,11 @@ export default function BackupDialog({ onClose }) {
       } catch {
         // The export already finished. The next time Backup opens, the list shows what is in place.
       }
-      if (remoteError) setError(remoteError);
-      else if (remotePath) setNotice('Backup uploaded.');
+      if (remoteError) {
+        setNotice('Backup saved on this computer.');
+        setError(remoteError);
+      } else if (remotePath) setNotice('Backup uploaded.');
+      else setNotice('Backup saved on this computer.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not export the backup');
     } finally {
@@ -255,7 +258,7 @@ export default function BackupDialog({ onClose }) {
           <div className="modal__heading">
             <h2 id="backup-title">Backup</h2>
             <p className="modal__hint">
-              Export uploads a backup to the server. Choose a backup below, or a .tar.gz on this computer, to replace all current data.
+              Export uploads a backup to the server and saves a copy on this computer. Choose a backup below, or a .tar.gz on this computer, to replace all current data.
             </p>
           </div>
           <button type="button" className="icon-btn" aria-label="Close" disabled={busy} onClick={onClose}>

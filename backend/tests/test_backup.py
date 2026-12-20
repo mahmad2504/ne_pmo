@@ -532,7 +532,7 @@ def test_publish_failure_hides_the_password(tmp_path, monkeypatch):
     assert caught.value.__cause__ is None
 
 
-def test_export_releases_lock_when_upload_fails(tmp_path, monkeypatch):
+def test_export_keeps_the_archive_when_upload_fails(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://user:secret@localhost:5432/pm")
     monkeypatch.setenv("POSTGRES_DB", "keycloak")
     monkeypatch.setattr("app.services.backup.images_root", lambda: tmp_path / "images")
@@ -553,13 +553,48 @@ def test_export_releases_lock_when_upload_fails(tmp_path, monkeypatch):
         raise RuntimeError("connection refused")
 
     monkeypatch.setattr("app.services.backup._sftp_session", fail)
-    with pytest.raises(AppError) as caught:
-        export_archive()
-    assert caught.value.status_code == 502
-    assert current_import() == []
-    with pytest.raises(AppError) as again:
-        export_archive()
-    assert again.value.status_code == 502
+    archive, finish, remote, warning = export_archive("bob")
+    try:
+        assert archive.is_file()
+        assert remote is None
+        assert warning == "Could not upload the backup to 10.182.0.10."
+        current = current_import()
+        assert current[0]["name"] == archive.name
+        assert current[0]["created_by"] == "bob"
+        with pytest.raises(AppError) as busy:
+            export_archive()
+        assert busy.value.status_code == 409
+    finally:
+        finish()
+    assert upload_status() == {"phase": "idle", "transferred": 0, "total": 0}
+
+
+def test_export_returns_the_file_when_the_backup_server_is_down(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:secret@localhost:5432/pm")
+    monkeypatch.setenv("POSTGRES_DB", "keycloak")
+    monkeypatch.setattr("app.services.backup.images_root", lambda: tmp_path / "images")
+    monkeypatch.setattr("app.services.backup.pdfs_root", lambda: tmp_path / "pdfs")
+
+    def dump(_settings, _dbname, dest):
+        dest.write_bytes(b"dump")
+
+    def copy_tree(_src, dest):
+        dest.mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr("app.services.backup._dump", dump)
+    monkeypatch.setattr("app.services.backup._copy_tree", copy_tree)
+    _scp_env(monkeypatch)
+
+    def fail(_settings):
+        raise RuntimeError("connection refused")
+
+    monkeypatch.setattr("app.services.backup._sftp_session", fail)
+    response = client.get("/api/backup")
+    assert response.status_code == 200
+    assert response.content
+    assert response.headers["content-type"].startswith("application/gzip")
+    assert "X-Backup-Path" not in response.headers
+    assert response.headers["X-Backup-Error"] == "Could not upload the backup to 10.182.0.10."
     assert upload_status() == {"phase": "idle", "transferred": 0, "total": 0}
 
 

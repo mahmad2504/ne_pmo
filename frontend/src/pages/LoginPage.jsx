@@ -1,7 +1,6 @@
 import config from '../../keycloak.config.json';
 import { login } from '../keycloak.js';
 import ThemeToggle from '../components/ThemeToggle.jsx';
-import { Badge } from '@/components/ui/badge.jsx';
 import { Button } from '@/components/ui/button.jsx';
 import { Card, CardContent, CardHeader } from '@/components/ui/card.jsx';
 
@@ -33,24 +32,6 @@ export default function LoginPage({ initError }) {
               Log in
             </Button>
           )}
-          <div className="accounts-block">
-            <h2>Demo accounts</h2>
-            <ul className="accounts">
-              {config.users.map((user) => (
-                <li key={user.username}>
-                  <span>
-                    <strong>{user.username}</strong>
-                    <span className="muted"> / {user.password}</span>
-                  </span>
-                  <span className="roles">
-                    {user.roles.map((role) => (
-                      <Badge key={role} variant="secondary" className={`role role-${role}`}>{role}</Badge>
-                    ))}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
         </CardContent>
       </Card>
     </main>

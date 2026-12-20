@@ -1290,25 +1290,6 @@ input[type="checkbox"], input[type="radio"] {
   right: 1rem;
 }
 .login-actions { display: flex; gap: 0.5rem; }
-.accounts-block h2 {
-  margin-bottom: 0.65rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
-}
-.accounts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.55rem; }
-.accounts li {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  align-items: center;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) - 2px);
-  background: var(--muted);
-}
 .roles { display: flex; gap: 0.35rem; }
 .role {
   font-size: 0.68rem;

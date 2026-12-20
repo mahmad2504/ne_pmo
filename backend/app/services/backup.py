@@ -211,7 +211,10 @@ def export_archive(username: str = "") -> tuple[Path, Callable[[], None], str | 
         with tarfile.open(archive, "w:gz") as tar:
             for name in ("manifest.json", "pm.dump", "keycloak.dump", "report-images", "report-pdfs"):
                 tar.add(work / name, arcname=name, recursive=True)
-        remote, warning = publish_archive(archive)
+        try:
+            remote, warning = publish_archive(archive)
+        except AppError as exc:
+            remote, warning = None, exc.detail
         if _import_marker() is not None:
             remember_import(archive.name)
     except Exception:
