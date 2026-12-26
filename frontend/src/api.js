@@ -111,6 +111,11 @@ export const getResource = (id) => api(`/api/resources/${id}`);
 export const createResource = (body) => api('/api/resources', { method: 'POST', body: JSON.stringify(body) });
 export const updateResource = (id, body) => api(`/api/resources/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 export const deleteResource = (id) => api(`/api/resources/${id}`, { method: 'DELETE' });
+export const listTimeOff = (resourceId) => api(`/api/resources/${resourceId}/time-off`);
+export const createTimeOff = (resourceId, body) => api(`/api/resources/${resourceId}/time-off`, { method: 'POST', body: JSON.stringify(body) });
+export const updateTimeOff = (resourceId, entryId, body) => api(`/api/resources/${resourceId}/time-off/${entryId}`, { method: 'PATCH', body: JSON.stringify(body) });
+export const deleteTimeOff = (resourceId, entryId) => api(`/api/resources/${resourceId}/time-off/${entryId}`, { method: 'DELETE' });
+export const listUpcomingTimeOff = ({ all = false } = {}) => api(`/api/time-off/upcoming${all ? '?all=true' : ''}`);
 
 export const listProjects = (q, params = {}) => {
   const query = new URLSearchParams();

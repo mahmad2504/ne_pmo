@@ -29,6 +29,11 @@ def test_reader_can_list_and_cannot_write(client):
         json={"name": "Kickoff", "target_date": "2026-12-01"},
     )
     assert milestone.status_code == 201, milestone.text
+    time_off = client.post(
+        f"/api/resources/{person['id']}/time-off",
+        json={"start_date": "2026-12-24", "end_date": "2026-12-26"},
+    )
+    assert time_off.status_code == 201, time_off.text
 
     client.set_roles(["user"])
     assert client.get("/api/departments").status_code == 200
@@ -36,6 +41,9 @@ def test_reader_can_list_and_cannot_write(client):
     assert client.get("/api/companies").status_code == 200
     assert client.get("/api/resources").status_code == 200
     assert client.get(f"/api/resources/{person['id']}").status_code == 200
+    assert client.get(f"/api/resources/{person['id']}/time-off").status_code == 200
+    assert client.get("/api/time-off/upcoming").status_code == 200
+    assert client.get("/api/time-off/upcoming?all=true").status_code == 200
     assert client.get("/api/projects").status_code == 200
     assert client.get(f"/api/projects/{project['id']}").status_code == 200
     assert client.get(f"/api/projects/{project['id']}/milestones").status_code == 200
@@ -51,6 +59,17 @@ def test_reader_can_list_and_cannot_write(client):
     ).status_code == 403
     assert client.patch(f"/api/resources/{person['id']}", json={"name": "Changed"}).status_code == 403
     assert client.delete(f"/api/resources/{person['id']}").status_code == 403
+    assert client.post(
+        f"/api/resources/{person['id']}/time-off",
+        json={"start_date": "2026-12-25", "end_date": "2026-12-25"},
+    ).status_code == 403
+    assert client.patch(
+        f"/api/resources/{person['id']}/time-off/{time_off.json()['id']}",
+        json={"note": "Blocked"},
+    ).status_code == 403
+    assert client.delete(
+        f"/api/resources/{person['id']}/time-off/{time_off.json()['id']}"
+    ).status_code == 403
     assert client.post("/api/projects", json={"name": "Blocked"}).status_code == 403
     assert client.patch(f"/api/projects/{project['id']}", json={"name": "Changed"}).status_code == 403
     assert client.delete(f"/api/projects/{project['id']}").status_code == 403

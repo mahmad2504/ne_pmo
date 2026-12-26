@@ -13,6 +13,7 @@ import EditViewPage from './pages/EditViewPage.jsx';
 import ProjectPage from './pages/ProjectPage.jsx';
 import ProjectsPage from './pages/ProjectsPage.jsx';
 import ResourcesPage from './pages/ResourcesPage.jsx';
+import UpcomingTimeOffPage from './pages/UpcomingTimeOffPage.jsx';
 
 function projectsPath(group, setId) {
   const params = new URLSearchParams();
@@ -61,6 +62,7 @@ function parseRoute(path = window.location.pathname, search = window.location.se
   const blank = { projectId: null, group: null, setId: null, from: null, resourceId: null, viewId: null };
   if (path === '/resources') return { view: 'resources', ...blank };
   if (path === '/resigned') return { view: 'resigned', ...blank };
+  if (path === '/holidays') return { view: 'holidays', ...blank };
   if (path === '/departments') return { view: 'departments', ...blank };
   if (path === '/job-titles') return { view: 'job-titles', ...blank };
   if (path === '/companies') return { view: 'companies', ...blank };
@@ -85,6 +87,7 @@ function parseRoute(path = window.location.pathname, search = window.location.se
 function pathFor(route) {
   if (route.view === 'resources') return '/resources';
   if (route.view === 'resigned') return '/resigned';
+  if (route.view === 'holidays') return '/holidays';
   if (route.view === 'departments') return '/departments';
   if (route.view === 'job-titles') return '/job-titles';
   if (route.view === 'companies') return '/companies';
@@ -260,6 +263,7 @@ export default function App() {
   function navigate(view) {
     if (view === 'resources') go('/resources');
     else if (view === 'resigned') go('/resigned');
+    else if (view === 'holidays') go('/holidays');
     else if (view === 'departments') go('/departments');
     else if (view === 'job-titles') go('/job-titles');
     else if (view === 'companies') go('/companies');
@@ -296,6 +300,8 @@ export default function App() {
         <ResourcesPage key="resources" canEdit={canEdit} onOpenProjects={(id) => go(`/?resource=${id}`)} />
       ) : route.view === 'resigned' ? (
         <ResourcesPage key="resigned" resignedOnly canEdit={canEdit} onOpenProjects={(id) => go(`/?resource=${id}`)} />
+      ) : route.view === 'holidays' ? (
+        <UpcomingTimeOffPage canEdit={canEdit} />
       ) : route.view === 'departments' ? (
         <DepartmentsPage canEdit={canEdit} />
       ) : route.view === 'job-titles' ? (

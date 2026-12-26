@@ -329,6 +329,16 @@ def _ensure_resource_resigned() -> None:
         connection.execute(text(f"ALTER TABLE resources ADD COLUMN resigned {boolean}"))
 
 
+def _ensure_resource_time_off_kind() -> None:
+    from sqlalchemy import text
+
+    columns = _column_names("resource_time_off")
+    if columns is None or "kind" not in columns:
+        return
+    with get_engine().begin() as connection:
+        connection.execute(text("ALTER TABLE resource_time_off DROP COLUMN kind"))
+
+
 def _ensure_project_parent() -> None:
     from sqlalchemy import inspect, text
 
@@ -387,5 +397,6 @@ def init_db() -> None:
     _ensure_all_sections()
     _ensure_resource_resigned()
     _ensure_resource_company_email()
+    _ensure_resource_time_off_kind()
     _ensure_project_parent()
     _seed_companies()

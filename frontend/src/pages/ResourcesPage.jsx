@@ -10,6 +10,7 @@ import {
 } from '../api.js';
 import ExportResourcesDialog from './ExportResourcesDialog.jsx';
 import ResourceFormDialog from './ResourceFormDialog.jsx';
+import ResourceTimeOffDialog from './ResourceTimeOffDialog.jsx';
 
 function projectCountLabel(count) {
   return `${count} ${count === 1 ? 'project' : 'projects'}`;
@@ -77,6 +78,7 @@ export default function ResourcesPage({ canEdit, onOpenProjects, resignedOnly = 
   const [formOpen, setFormOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [editingPerson, setEditingPerson] = useState(null);
+  const [timeOffPerson, setTimeOffPerson] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState(null);
@@ -322,6 +324,14 @@ export default function ResourcesPage({ canEdit, onOpenProjects, resignedOnly = 
           onSaved={onPersonSaved}
         />
       ) : null}
+      {timeOffPerson ? (
+        <ResourceTimeOffDialog
+          key={timeOffPerson.id}
+          person={timeOffPerson}
+          canEdit={canEdit}
+          onClose={() => setTimeOffPerson(null)}
+        />
+      ) : null}
       {loading ? <p className="muted">Loading…</p> : rows.length === 0 ? (
         <p className="empty">No people match.</p>
       ) : (
@@ -385,6 +395,18 @@ export default function ResourcesPage({ canEdit, onOpenProjects, resignedOnly = 
                   )}
                 </td>
                 <td className="row-actions">
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--icon"
+                      title="Holidays and leaves"
+                      aria-label={`Holidays and leaves for ${row.name}`}
+                      onClick={() => setTimeOffPerson(row)}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <rect x="3.5" y="5" width="17" height="15" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                        <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" d="M8 3.5v3M16 3.5v3M3.5 10h17" />
+                      </svg>
+                    </button>
                     <button
                       type="button"
                       className="btn btn--ghost btn--icon"

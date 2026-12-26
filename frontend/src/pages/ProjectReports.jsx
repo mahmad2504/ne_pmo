@@ -624,6 +624,8 @@ function ReportPendingDialog({ error = '', busy = false, onClose }) {
 export function StatusReportDialog({
   projectId,
   report,
+  creating = false,
+  defaultSubProjectId = null,
   error = '',
   busy = false,
   canEdit = false,
@@ -633,6 +635,22 @@ export function StatusReportDialog({
   onDelete,
 }) {
   if (!report) {
+    if (creating && canEdit && onSave) {
+      return (
+        <ProjectReports
+          projectId={projectId}
+          reports={[]}
+          latestReport={null}
+          launchNew
+          defaultSubProjectId={defaultSubProjectId}
+          subProjects={subProjects}
+          busy={busy}
+          error={error}
+          onSave={onSave}
+          onDismiss={onClose}
+        />
+      );
+    }
     return <ReportPendingDialog error={error} busy={busy} onClose={onClose} />;
   }
   if (canEdit && onSave) {
@@ -703,15 +721,30 @@ export default function ProjectReports({
   onPageChange,
   onDirtyChange,
   launchReport = null,
+  launchNew = false,
   onDismiss,
 }) {
   const copy = COPY[variant] || COPY.report;
   const plain = variant === 'note';
   const panelId = useId();
-  const launched = launchReport ? fieldsFromReport(launchReport) : null;
+  const launchedNew = Boolean(launchNew) && !launchReport;
+  const launched = launchReport
+    ? fieldsFromReport(launchReport)
+    : launchedNew
+      ? {
+          date: localToday(),
+          flag: '',
+          subProjectId: !plain && defaultSubProjectId ? String(defaultSubProjectId) : '',
+          body: '',
+        }
+      : null;
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(() => (
-    launched ? { id: launchReport.id, ...launched, key: `edit-${launchReport.id}` } : null
+    launchReport
+      ? { id: launchReport.id, ...launched, key: `edit-${launchReport.id}` }
+      : launchedNew
+        ? { id: null, date: launched.date, flag: '', subProjectId: launched.subProjectId, key: `new-${Date.now()}` }
+        : null
   ));
   const [baseline, setBaseline] = useState(launched);
   const [body, setBody] = useState(launched?.body || '');
@@ -1023,7 +1056,7 @@ export default function ProjectReports({
       plain={plain}
     />
   ) : null;
-  if (launchReport) return composer;
+  if (launchReport || launchNew) return composer;
 
   return (
     <>

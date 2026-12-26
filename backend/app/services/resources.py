@@ -1,4 +1,5 @@
 from collections import defaultdict
+from datetime import timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -7,9 +8,18 @@ from sqlalchemy.orm import Session, joinedload
 from app.clock import utcnow
 from app.errors import AppError
 from app.locations import LOCATIONS
-from app.models import Company, Department, Designation, Project, ProjectResource, Resource, ResourceCompany
+from app.models import (
+    Company,
+    Department,
+    Designation,
+    Project,
+    ProjectResource,
+    Resource,
+    ResourceCompany,
+    ResourceTimeOff,
+)
 from app.roles import PROJECT_ROLES
-from app.schemas import ResourcePatch, ResourceWrite
+from app.schemas import ResourcePatch, ResourceWrite, TimeOffPatch, TimeOffWrite
 
 ROLE_LABELS = dict(PROJECT_ROLES)
 
@@ -272,6 +282,133 @@ def patch_resource(db: Session, resource_id: int, body: ResourcePatch) -> dict:
 
 def delete_resource(db: Session, resource_id: int) -> None:
     row = _require(db, resource_id)
+    db.delete(row)
+    db.flush()
+
+
+def _time_off_dict(row: ResourceTimeOff) -> dict:
+    return {
+        "id": row.id,
+        "resource_id": row.resource_id,
+        "start_date": row.start_date,
+        "end_date": row.end_date,
+        "note": row.note,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+    }
+
+
+def _require_time_off(db: Session, resource_id: int, entry_id: int) -> ResourceTimeOff:
+    _require(db, resource_id)
+    row = db.get(ResourceTimeOff, entry_id)
+    if row is None or row.resource_id != resource_id:
+        raise AppError(404, "Holiday or leave not found")
+    return row
+
+
+def _reject_overlap(db: Session, resource_id: int, start_date, end_date, exclude_id: int | None = None) -> None:
+    stmt = select(ResourceTimeOff.id).where(
+        ResourceTimeOff.resource_id == resource_id,
+        ResourceTimeOff.start_date <= end_date,
+        ResourceTimeOff.end_date >= start_date,
+    )
+    if exclude_id is not None:
+        stmt = stmt.where(ResourceTimeOff.id != exclude_id)
+    if db.scalar(stmt) is not None:
+        raise AppError(409, "These dates overlap an existing holiday or leave")
+
+
+def _upcoming_time_off_dict(entry: ResourceTimeOff, person: Resource, department: Department) -> dict:
+    return {
+        "id": entry.id,
+        "resource_id": person.id,
+        "name": person.name,
+        "department": {
+            "id": department.id,
+            "name": department.name,
+            "description": department.description,
+        },
+        "start_date": entry.start_date,
+        "end_date": entry.end_date,
+        "note": entry.note,
+    }
+
+
+def list_upcoming_time_off(db: Session, all: bool = False) -> list[dict]:
+    today = utcnow().date()
+    filters = [
+        Resource.resigned.is_(False),
+        ResourceTimeOff.end_date >= today,
+    ]
+    if not all:
+        filters.append(ResourceTimeOff.start_date <= today + timedelta(days=30))
+    rows = db.execute(
+        select(ResourceTimeOff, Resource, Department)
+        .join(Resource, Resource.id == ResourceTimeOff.resource_id)
+        .join(Department, Department.id == Resource.department_id)
+        .where(*filters)
+        .order_by(ResourceTimeOff.start_date, func.lower(Resource.name), ResourceTimeOff.id)
+    ).all()
+    seen: set[int] = set()
+    chosen = []
+    for entry, person, department in rows:
+        if person.id in seen:
+            continue
+        seen.add(person.id)
+        chosen.append((entry, person, department))
+    return [_upcoming_time_off_dict(entry, person, department) for entry, person, department in chosen]
+
+
+def list_time_off(db: Session, resource_id: int) -> list[dict]:
+    _require(db, resource_id)
+    rows = list(
+        db.scalars(
+            select(ResourceTimeOff)
+            .where(ResourceTimeOff.resource_id == resource_id)
+            .order_by(ResourceTimeOff.start_date.desc(), ResourceTimeOff.id.desc())
+        ).all()
+    )
+    return [_time_off_dict(row) for row in rows]
+
+
+def create_time_off(db: Session, resource_id: int, body: TimeOffWrite) -> dict:
+    person = _require(db, resource_id)
+    _reject_overlap(db, person.id, body.start_date, body.end_date)
+    now = utcnow()
+    row = ResourceTimeOff(
+        resource_id=person.id,
+        start_date=body.start_date,
+        end_date=body.end_date,
+        note=body.note,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(row)
+    db.flush()
+    return _time_off_dict(row)
+
+
+def patch_time_off(db: Session, resource_id: int, entry_id: int, body: TimeOffPatch) -> dict:
+    row = _require_time_off(db, resource_id, entry_id)
+    fields = body.model_fields_set
+    start_date = body.start_date if "start_date" in fields else row.start_date
+    end_date = body.end_date if "end_date" in fields else row.end_date
+    if end_date < start_date:
+        raise AppError(422, "End date cannot be before the start date")
+    _reject_overlap(db, resource_id, start_date, end_date, exclude_id=row.id)
+    if "start_date" in fields:
+        row.start_date = body.start_date
+    if "end_date" in fields:
+        row.end_date = body.end_date
+    if "note" in fields:
+        row.note = body.note
+    row.updated_at = utcnow()
+    db.flush()
+    return _time_off_dict(row)
+
+
+def delete_time_off(db: Session, resource_id: int, entry_id: int) -> None:
+    row = _require_time_off(db, resource_id, entry_id)
     db.delete(row)
     db.flush()
 

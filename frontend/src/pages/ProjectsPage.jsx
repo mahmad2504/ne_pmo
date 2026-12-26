@@ -7,6 +7,7 @@ import {
   createProjectSection,
   deleteAllSection,
   deleteProjectSection,
+  createStatusReport,
   deleteStatusReport,
   deleteStatusReportImage,
   deleteStatusReportPdf,
@@ -647,6 +648,7 @@ function ProjectRow({
   labelFor,
   onOpen,
   onOpenReport,
+  onAddReport,
   reportOpen,
   reportBusy,
   onOpenUsers,
@@ -770,6 +772,17 @@ function ProjectRow({
           </button>
         ) : noPmo ? (
           <span className="flag flag--no-pmo" title="Not reporting with PMO">No PMO</span>
+        ) : delay && canEdit && !row.archived ? (
+          <button
+            type="button"
+            className={`flag flag--report-${delay.status} flag--report-action`}
+            title={`${delay.title}. Add status`}
+            aria-label={`Add status for ${row.name}`}
+            disabled={reportBusy}
+            onClick={() => onAddReport(row)}
+          >
+            {delay.text}
+          </button>
         ) : delay ? (
           <span className={`flag flag--report-${delay.status}`} title={delay.title}>{delay.text}</span>
         ) : null}
@@ -1306,6 +1319,47 @@ export default function ProjectsPage({
     }
   }
 
+  async function openAddReport(row) {
+    if (!canEdit || row.archived) return;
+    reportScrollY.current = window.scrollY;
+    reportTriggerRef.current = null;
+    reportTriggerId.current = row.id;
+    const request = reportRequest.current + 1;
+    reportRequest.current = request;
+    setReportMenu(null);
+    setReportView(null);
+    setReportBusyId(row.id);
+    try {
+      const detailId = row.parent_id || row.id;
+      const subProjects = await getProject(detailId).then((detail) => detail.sub_projects || []).catch(() => []);
+      if (reportRequest.current !== request) return;
+      setReportView({
+        projectId: row.id,
+        report: null,
+        creating: true,
+        subProjects,
+        defaultSubProjectId: row.parent_id ? row.id : null,
+        archived: false,
+        error: '',
+        busy: false,
+      });
+    } catch (err) {
+      if (reportRequest.current !== request) return;
+      setReportView({
+        projectId: row.id,
+        report: null,
+        creating: true,
+        subProjects: [],
+        defaultSubProjectId: row.parent_id ? row.id : null,
+        archived: false,
+        error: err.message || 'Could not start a status report.',
+        busy: false,
+      });
+    } finally {
+      if (reportRequest.current === request) setReportBusyId(null);
+    }
+  }
+
   async function openOwnReport(row, trigger) {
     if (reportMenu?.projectId === row.id) {
       setReportMenu(null);
@@ -1402,7 +1456,9 @@ export default function ProjectsPage({
       sub_project_id: draft.sub_project_id ?? null,
     };
     try {
-      const saved = await updateStatusReport(projectId, draft.id, body);
+      const saved = draft.id
+        ? await updateStatusReport(projectId, draft.id, body)
+        : await createStatusReport(projectId, body);
       const removeImageIds = [...(draft.removeImageIds || [])];
       const addImages = [...(draft.addImages || [])];
       const removePdfIds = [...(draft.removePdfIds || [])];
@@ -1620,6 +1676,7 @@ export default function ProjectsPage({
         labelFor={labelFor}
         onOpen={row.parent_id ? () => setEditingSub(row) : onOpenProject}
         onOpenReport={openOwnReport}
+        onAddReport={openAddReport}
         reportOpen={reportMenu?.projectId === row.id}
         reportBusy={reportBusyId === row.id}
         onOpenUsers={openUsers}
@@ -1973,12 +2030,14 @@ export default function ProjectsPage({
         <StatusReportDialog
           projectId={reportView.projectId}
           report={reportView.report}
+          creating={Boolean(reportView.creating)}
+          defaultSubProjectId={reportView.defaultSubProjectId ?? null}
           subProjects={reportView.subProjects || []}
           error={reportView.error}
           busy={reportView.busy}
           canEdit={canEdit && !reportView.archived}
           onSave={canEdit && !reportView.archived ? saveOwnReport : undefined}
-          onDelete={canEdit && !reportView.archived ? deleteOwnReport : undefined}
+          onDelete={canEdit && !reportView.archived && !reportView.creating ? deleteOwnReport : undefined}
           onClose={closeOwnReport}
         />
       ) : null}

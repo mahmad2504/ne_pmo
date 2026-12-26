@@ -445,6 +445,20 @@ input[type="checkbox"], input[type="radio"] {
   box-shadow: 0 24px 64px rgb(15 23 42 / 0.18);
 }
 .dialog--project { width: min(920px, calc(100vw - 2rem)); }
+.dialog--time-off { width: min(720px, calc(100vw - 2rem)); }
+.time-off-dialog { display: grid; gap: 0.85rem; }
+.time-off-dialog .muted { margin: 0; }
+.dialog .time-off-form { margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dialog .time-off-form .field-wide,
+.dialog .time-off-form .form-actions { grid-column: 1 / -1; }
+.time-off-table { width: 100%; }
+.time-off-table .clip {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .dialog::backdrop { background: rgb(15 23 42 / 0.45); }
 .dialog-heading,
 .dialog .banner,
@@ -725,6 +739,25 @@ input[type="checkbox"], input[type="radio"] {
   color: var(--destructive);
   border-color: color-mix(in oklch, var(--destructive) 50%, var(--border));
   background: color-mix(in oklch, var(--destructive) 14%, var(--card));
+}
+button.flag--report-action {
+  margin: 0;
+  font-size: 0.52rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+button.flag--report-action:hover {
+  filter: brightness(0.97);
+}
+button.flag--report-action:focus-visible {
+  outline: 2px solid color-mix(in oklch, currentColor 55%, transparent);
+  outline-offset: 1px;
+}
+button.flag--report-action:disabled {
+  opacity: 0.55;
+  cursor: progress;
 }
 .company-label { display: inline-flex; align-items: center; vertical-align: middle; gap: 0.4rem; margin-right: 0.75rem; }
 .company-label--icon { gap: 0; margin-right: 0.3rem; }
@@ -1058,13 +1091,13 @@ input[type="checkbox"], input[type="radio"] {
 .resources-page .flag { font-size: calc(0.68rem - 1pt); }
 .resources-page .company-icon--fallback { font-size: calc(0.7rem - 1pt); }
 .resources-table { table-layout: fixed; width: 100%; }
-.resources-table__name { width: 22%; }
-.resources-table__department { width: 15%; }
-.resources-table__title { width: 23%; }
-.resources-table__companies { width: 14%; }
+.resources-table__name { width: 20%; }
+.resources-table__department { width: 14%; }
+.resources-table__title { width: 21%; }
+.resources-table__companies { width: 13%; }
 .resources-table__location { width: 7%; }
 .resources-table__projects { width: 7%; }
-.resources-table__actions { width: 12%; }
+.resources-table__actions { width: 18%; }
 .resources-table th,
 .resources-table td { overflow: hidden; }
 .resources-table th { white-space: nowrap; text-overflow: ellipsis; }
@@ -2114,5 +2147,6 @@ input[type="checkbox"], input[type="radio"] {
   .project-details__meta,
   .project-form__meta,
   .split-panels,
-  .dialog-fields { grid-template-columns: 1fr; }
+  .dialog-fields,
+  .dialog .time-off-form { grid-template-columns: 1fr; }
 }

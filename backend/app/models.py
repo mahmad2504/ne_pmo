@@ -66,6 +66,9 @@ class Resource(Base):
     assignments: Mapped[list["ProjectResource"]] = relationship(
         back_populates="resource", cascade="all, delete-orphan"
     )
+    time_off: Mapped[list["ResourceTimeOff"]] = relationship(
+        back_populates="resource", cascade="all, delete-orphan"
+    )
 
 
 class ResourceCompany(Base):
@@ -81,6 +84,22 @@ class ResourceCompany(Base):
 
     resource: Mapped[Resource] = relationship(back_populates="company_links")
     company: Mapped[Company] = relationship(back_populates="resource_links")
+
+
+class ResourceTimeOff(Base):
+    __tablename__ = "resource_time_off"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    resource_id: Mapped[int] = mapped_column(
+        ForeignKey("resources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    resource: Mapped[Resource] = relationship(back_populates="time_off")
 
 
 class Project(Base):

@@ -401,6 +401,80 @@ class ResourceOut(APIModel):
     updated_at: Utc
 
 
+def _clean_time_off_note(value):
+    text = blank_to_none(value)
+    if text is not None and len(text) > 500:
+        raise ValueError("Note is too long")
+    return text
+
+
+class TimeOffWrite(APIModel):
+    start_date: date
+    end_date: date
+    note: str | None = None
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def note_clean(cls, value):
+        return _clean_time_off_note(value)
+
+    @model_validator(mode="after")
+    def dates_in_order(self):
+        if self.end_date < self.start_date:
+            raise ValueError("End date cannot be before the start date")
+        return self
+
+
+class TimeOffPatch(APIModel):
+    start_date: date | None = None
+    end_date: date | None = None
+    note: str | None = None
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def note_clean(cls, value):
+        return _clean_time_off_note(value)
+
+    @model_validator(mode="after")
+    def require_a_change(self):
+        present = {"start_date", "end_date", "note"} & self.model_fields_set
+        if not present:
+            raise ValueError("Provide dates or a note")
+        if "start_date" in present and self.start_date is None:
+            raise ValueError("Start date is required")
+        if "end_date" in present and self.end_date is None:
+            raise ValueError("End date is required")
+        if (
+            "start_date" in present
+            and "end_date" in present
+            and self.start_date is not None
+            and self.end_date is not None
+            and self.end_date < self.start_date
+        ):
+            raise ValueError("End date cannot be before the start date")
+        return self
+
+
+class TimeOffOut(APIModel):
+    id: int
+    resource_id: int
+    start_date: date
+    end_date: date
+    note: str | None
+    created_at: Utc
+    updated_at: Utc
+
+
+class UpcomingTimeOffOut(APIModel):
+    id: int
+    resource_id: int
+    name: str
+    department: DepartmentRef
+    start_date: date
+    end_date: date
+    note: str | None
+
+
 def _clean_id_list(value, *, invalid: str):
     if value is None:
         return None
