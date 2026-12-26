@@ -1,5 +1,5 @@
 import { splitReportHtml } from './reportHtml.js';
-import { groupBySection, rankByPosition } from './viewSectionName.js';
+import { groupBySection, rankByPosition, sectionOptionsForKind } from './viewSectionName.js';
 
 const DISCLAIMER = 'Disclaimer. This report was produced by AI-assisted software and may contain errors. Please report any discrepancy you find.';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1366,11 +1366,11 @@ function associatedViews(project, knownViews) {
   return knownViews?.get(project.id) || project.views || [];
 }
 
-function reportGroups(projects, knownViews) {
+function reportGroups(projects, knownViews, options) {
   const viewsOf = (project) => associatedViews(project, knownViews);
   const views = [];
   for (const project of projects) views.push(...viewsOf(project));
-  return groupBySection(projects, viewsOf, rankByPosition(views));
+  return groupBySection(projects, viewsOf, rankByPosition(views), options);
 }
 
 const FAMILY_HEAD = `<thead>
@@ -1441,7 +1441,11 @@ export function buildViewReportHtml(view, generatedAt = new Date(), knownViews =
   const resources = {};
   const statuses = {};
   const descriptions = {};
-  const grouped = reportGroups(projects, knownViews);
+  const grouped = reportGroups(
+    projects,
+    knownViews,
+    sectionOptionsForKind(view.kind),
+  );
   const labeled = grouped.sections.length > 0;
   const blocks = [];
   if (grouped.unheaded.length) {

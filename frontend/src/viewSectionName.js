@@ -6,7 +6,39 @@ function catalogRank(view, rank) {
   return Number.MAX_SAFE_INTEGER;
 }
 
-export function sectionFromViews(views, rank) {
+function namedViews(views, rank, kind) {
+  const typed = (views || []).filter((view) => view?.kind === kind);
+  const sorted = [...typed].sort((left, right) => {
+    const rankDiff = catalogRank(left, rank) - catalogRank(right, rank);
+    if (rankDiff) return rankDiff;
+    return Number(left.id) - Number(right.id);
+  });
+  const items = [];
+  const seen = new Set();
+  for (const view of sorted) {
+    const name = String(view.name ?? '').trim();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    items.push({ id: Number(view.id), name });
+  }
+  return items;
+}
+
+function kindSectionFromViews(views, rank, kind) {
+  const items = namedViews(views, rank, kind);
+  return { name: items.map((item) => item.name).join('-'), ids: items.map((item) => item.id) };
+}
+
+export function sectionOptionsForKind(kind) {
+  if (kind === 'company' || kind === 'workstream') return { by: 'department' };
+  if (kind === 'department') return { by: 'company' };
+  return undefined;
+}
+
+export function sectionFromViews(views, rank, options) {
+  if (options?.by === 'department' || options?.by === 'company') {
+    return kindSectionFromViews(views, rank, options.by);
+  }
   const typed = (views || []).filter((view) => TYPE_ORDER.includes(view?.kind));
   const sorted = [...typed].sort((left, right) => {
     const typeDiff = TYPE_ORDER.indexOf(left.kind) - TYPE_ORDER.indexOf(right.kind);
@@ -75,11 +107,11 @@ export function rankByPosition(views) {
   return rank;
 }
 
-export function groupBySection(items, viewsOf, rank) {
+export function groupBySection(items, viewsOf, rank, options) {
   const buckets = new Map();
   const unheaded = [];
   for (const item of items || []) {
-    const section = sectionFromViews(viewsOf(item), rank);
+    const section = sectionFromViews(viewsOf(item), rank, options);
     if (!section.name) {
       unheaded.push(item);
       continue;

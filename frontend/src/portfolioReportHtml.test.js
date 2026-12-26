@@ -55,6 +55,102 @@ test('exported view sections match project view rules', () => {
   assert.equal(html.includes('expand-sections'), true);
 });
 
+test('exported company view sections use department names', () => {
+  const altera = view(1, 'company', 'Altera', 2);
+  const km = view(2, 'workstream', 'KM', 5);
+  const dv = view(3, 'workstream', 'DV', 1);
+  const labs = view(4, 'department', 'Labs', 0);
+  const hardware = view(5, 'department', 'Hardware', 4);
+  const ops = view(8, 'department', 'Ops', 3);
+  const html = buildViewReportHtml({
+    name: 'Altera',
+    kind: 'company',
+    project_count: 4,
+    engineers: [],
+    projects: [
+      project(11, 'Board', [hardware, altera, ops]),
+      project(10, 'Chip', [km, labs, altera, dv]),
+      project(13, 'Twin', [altera, dv, km, labs]),
+      project(12, 'Loose', [altera, view(9, 'workstream', '   ', 9)]),
+    ],
+  }, new Date('2026-12-13T12:00:00Z'));
+
+  assert.deepEqual(headings(html), ['Labs', 'Ops-Hardware']);
+  const body = html.slice(html.indexOf('<body>'));
+  const looseAt = body.indexOf('>Loose<');
+  const firstSection = body.indexOf('class="view-section is-open"');
+  assert.ok(looseAt !== -1 && firstSection !== -1 && looseAt < firstSection);
+  const labsSection = html.slice(html.indexOf('Labs</button>'), html.indexOf('Ops-Hardware'));
+  assert.match(labsSection, />Chip</);
+  assert.match(labsSection, />Twin</);
+  assert.equal(html.includes('Altera/DV-KM'), false);
+  assert.equal(html.includes('expand-sections'), true);
+});
+
+test('exported department view sections use company names', () => {
+  const altera = view(1, 'company', 'Altera', 2);
+  const intel = view(6, 'company', 'Intel', 6);
+  const km = view(2, 'workstream', 'KM', 5);
+  const dv = view(3, 'workstream', 'DV', 1);
+  const labs = view(4, 'department', 'Labs', 0);
+  const hardware = view(5, 'department', 'Hardware', 4);
+  const html = buildViewReportHtml({
+    name: 'Labs',
+    kind: 'department',
+    project_count: 4,
+    engineers: [],
+    projects: [
+      project(11, 'Board', [hardware, altera, intel]),
+      project(10, 'Chip', [km, labs, altera, dv]),
+      project(13, 'Twin', [altera, dv, km, labs]),
+      project(12, 'Loose', [labs, view(9, 'workstream', '   ', 9)]),
+    ],
+  }, new Date('2026-12-13T12:00:00Z'));
+
+  assert.deepEqual(headings(html), ['Altera', 'Altera-Intel']);
+  const body = html.slice(html.indexOf('<body>'));
+  const looseAt = body.indexOf('>Loose<');
+  const firstSection = body.indexOf('class="view-section is-open"');
+  assert.ok(looseAt !== -1 && firstSection !== -1 && looseAt < firstSection);
+  const alteraSection = html.slice(html.indexOf('Altera</button>'), html.indexOf('Altera-Intel'));
+  assert.match(alteraSection, />Chip</);
+  assert.match(alteraSection, />Twin</);
+  assert.equal(html.includes('Altera/DV-KM'), false);
+  assert.equal(html.includes('expand-sections'), true);
+});
+
+test('exported workstream view sections use department names', () => {
+  const altera = view(1, 'company', 'Altera', 2);
+  const km = view(2, 'workstream', 'KM', 5);
+  const dv = view(3, 'workstream', 'DV', 1);
+  const labs = view(4, 'department', 'Labs', 0);
+  const hardware = view(5, 'department', 'Hardware', 4);
+  const ops = view(8, 'department', 'Ops', 3);
+  const html = buildViewReportHtml({
+    name: 'KM',
+    kind: 'workstream',
+    project_count: 4,
+    engineers: [],
+    projects: [
+      project(11, 'Board', [hardware, altera, ops, km]),
+      project(10, 'Chip', [km, labs, altera, dv]),
+      project(13, 'Twin', [altera, dv, km, labs]),
+      project(12, 'Loose', [km, view(9, 'workstream', '   ', 9)]),
+    ],
+  }, new Date('2026-12-13T12:00:00Z'));
+
+  assert.deepEqual(headings(html), ['Labs', 'Ops-Hardware']);
+  const body = html.slice(html.indexOf('<body>'));
+  const looseAt = body.indexOf('>Loose<');
+  const firstSection = body.indexOf('class="view-section is-open"');
+  assert.ok(looseAt !== -1 && firstSection !== -1 && looseAt < firstSection);
+  const labsSection = html.slice(html.indexOf('Labs</button>'), html.indexOf('Ops-Hardware'));
+  assert.match(labsSection, />Chip</);
+  assert.match(labsSection, />Twin</);
+  assert.equal(html.includes('Altera/DV-KM'), false);
+  assert.equal(html.includes('expand-sections'), true);
+});
+
 test('a project that has never reported shows the awaiting status', () => {
   const html = buildViewReportHtml({
     name: 'KM',

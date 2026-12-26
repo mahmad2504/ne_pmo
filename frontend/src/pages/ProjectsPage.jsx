@@ -32,7 +32,7 @@ import { StatusReportDialog } from './ProjectReports.jsx';
 import ProjectUsersDialog, { UsersButton } from './ProjectUsersDialog.jsx';
 import SubActivityDialog from './SubActivityDialog.jsx';
 import { currentReportLink, currentScopeReports, isDelayedReport, pmoReportStatus, reportDelayLabel } from './reportTone.js';
-import { groupBySection, rankByPosition } from '../viewSectionName.js';
+import { groupBySection, rankByPosition, sectionOptionsForKind } from '../viewSectionName.js';
 
 const emptyForm = {
   name: '',
@@ -1526,7 +1526,12 @@ export default function ProjectsPage({
               : 'No projects yet.';
 
   const auto = (openGroupId || allMode)
-    ? groupBySection(projects, (row) => row.groups || [], rankByPosition(sectionViews(projects, groups)))
+    ? groupBySection(
+      projects,
+      (row) => row.groups || [],
+      rankByPosition(sectionViews(projects, groups)),
+      sectionOptionsForKind(openGroup?.kind),
+    )
     : null;
   const autoSections = auto ? auto.sections.filter((section) => section.rows.length > 0) : [];
   const autoGrouped = autoSections.length > 0;
