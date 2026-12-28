@@ -72,11 +72,7 @@ function RemoteList({ backups, current, busy, failed, onChoose }) {
     return <p className="backup-list__empty">Loading backups…</p>;
   }
   const placed = placedBackups(current);
-  const listed = [...backups];
-  placed.forEach((item) => {
-    if (!listed.some((row) => row.name === item.name)) listed.push(item);
-  });
-  const sorted = sortBackupsNewestFirst(listed);
+  const sorted = sortBackupsNewestFirst(backups);
   if (!sorted.length) {
     if (failed) return null;
     return <p className="backup-list__empty">No backups in the upload folder.</p>;

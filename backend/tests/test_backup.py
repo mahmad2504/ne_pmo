@@ -708,6 +708,23 @@ def test_list_keeps_the_in_place_backup_and_the_newest_of_each_other_person(tmp_
     ]
 
 
+def test_list_shows_remote_backups_when_the_in_place_file_is_only_local(tmp_path, monkeypatch):
+    _scp_env(monkeypatch)
+    monkeypatch.setenv("HOST_DATA_DIR", str(tmp_path))
+    remember_import("ne-pmo-data-bob-20261216-070000.tar.gz")
+    sftp = _FakeSftp()
+    sftp.entries = [
+        _RemoteAttr("ne-pmo-data-bob-20261218-120000.tar.gz", 10, 200, stat.S_IFREG),
+        _RemoteAttr("ne-pmo-data-ada-20261218-150000.tar.gz", 10, 300, stat.S_IFREG),
+    ]
+    monkeypatch.setattr("app.services.backup._sftp_session", lambda _settings: _FakeClient(sftp))
+    rows = list_remote_backups()
+    assert [row["name"] for row in rows] == [
+        "ne-pmo-data-ada-20261218-150000.tar.gz",
+        "ne-pmo-data-bob-20261218-120000.tar.gz",
+    ]
+
+
 def test_list_remote_backups_is_empty_when_the_folder_is_missing(monkeypatch):
     _scp_env(monkeypatch)
     sftp = _FakeSftp()

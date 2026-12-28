@@ -425,10 +425,11 @@ def _read_remote_backups(sftp) -> list[dict]:
 
 
 def _one_backup_per_person(rows: list[dict]) -> list[dict]:
-    """One file per creator. Each in-place file wins for that person; others keep their newest."""
+    """One remote file per creator. An in-place remote file wins; others keep their newest."""
     current = current_import()
-    in_place_names = {item["name"] for item in current}
-    in_place_users = {item["created_by"] for item in current}
+    remote_names = {row["name"] for row in rows}
+    in_place_names = {item["name"] for item in current if item["name"] in remote_names}
+    in_place_users = {item["created_by"] for item in current if item["name"] in remote_names}
     chosen: dict = {}
     in_place_rows: dict = {}
     for row in rows:
