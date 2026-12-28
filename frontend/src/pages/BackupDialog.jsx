@@ -50,6 +50,23 @@ function placedBackups(current) {
   return Array.isArray(current) ? current.filter((item) => item?.name) : [];
 }
 
+function compareBackupField(left, right) {
+  const leftValue = left || '';
+  const rightValue = right || '';
+  if (leftValue === rightValue) return 0;
+  if (!leftValue) return 1;
+  if (!rightValue) return -1;
+  return rightValue.localeCompare(leftValue);
+}
+
+function sortBackupsNewestFirst(items) {
+  return [...items].sort((left, right) => (
+    compareBackupField(left?.created_at, right?.created_at)
+    || compareBackupField(left?.modified, right?.modified)
+    || String(right?.name || '').localeCompare(String(left?.name || ''))
+  ));
+}
+
 function RemoteList({ backups, current, busy, failed, onChoose }) {
   if (backups == null) {
     return <p className="backup-list__empty">Loading backups…</p>;
@@ -57,18 +74,20 @@ function RemoteList({ backups, current, busy, failed, onChoose }) {
   const placed = placedBackups(current);
   const listed = [...backups];
   placed.forEach((item) => {
-    if (!listed.some((row) => row.name === item.name)) listed.unshift(item);
+    if (!listed.some((row) => row.name === item.name)) listed.push(item);
   });
-  if (!listed.length) {
+  const sorted = sortBackupsNewestFirst(listed);
+  if (!sorted.length) {
     if (failed) return null;
     return <p className="backup-list__empty">No backups in the upload folder.</p>;
   }
   return (
     <div className="backup-list" role="list">
-      {listed.map((item) => {
+      {sorted.map((item, index) => {
         const match = placed.find((row) => row.name === item.name);
         const inPlace = Boolean(match);
         const imported = inPlace ? formatPakistan(match.imported_at) : '';
+        const latest = index === 0;
         return (
           <button
             key={item.name}
@@ -78,7 +97,10 @@ function RemoteList({ backups, current, busy, failed, onChoose }) {
             disabled={busy || inPlace}
             onClick={() => onChoose(item.name)}
           >
-            <span className="backup-list__name">{backupSentence(item)}</span>
+            <span className="backup-list__title">
+              <span className="backup-list__name">{backupSentence(item)}</span>
+              {latest ? <span className="backup-list__latest">Latest</span> : null}
+            </span>
             <span className="backup-list__meta">
               {inPlace ? `Already in place${imported ? `. Imported ${imported}` : ''}` : 'Press to import'}
             </span>
