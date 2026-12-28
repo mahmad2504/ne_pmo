@@ -689,7 +689,7 @@ def test_list_remote_backups_orders_by_creation_time(monkeypatch):
     ]
 
 
-def test_list_keeps_the_in_place_backup_and_the_newest_of_each_other_person(tmp_path, monkeypatch):
+def test_list_keeps_each_persons_newest_backup_even_when_an_older_one_is_in_place(tmp_path, monkeypatch):
     _scp_env(monkeypatch)
     monkeypatch.setenv("HOST_DATA_DIR", str(tmp_path))
     remember_import("ne-pmo-data-bob-20261217-090000.tar.gz")
@@ -704,7 +704,7 @@ def test_list_keeps_the_in_place_backup_and_the_newest_of_each_other_person(tmp_
     rows = list_remote_backups()
     assert [row["name"] for row in rows] == [
         "ne-pmo-data-ada-20261218-150000.tar.gz",
-        "ne-pmo-data-bob-20261217-090000.tar.gz",
+        "ne-pmo-data-bob-20261218-120000.tar.gz",
     ]
 
 
