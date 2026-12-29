@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildIndexHtml, buildViewReportHtml } from './portfolioReportHtml.js';
+import {
+  buildIndexHtml,
+  buildViewReportHtml,
+  createExportFolder,
+  portfolioFiles,
+  reportingDate,
+} from './portfolioReportHtml.js';
 
 function view(id, kind, name, position) {
   return { id, kind, name, position };
@@ -289,4 +295,34 @@ test('index places a smaller note under the Workstream heading', () => {
   assert.match(html, /p\.heading-note \{[^}]*font-size: 12px;/);
   const before = html.slice(html.indexOf('<h2>Companies</h2>'), html.indexOf('<h2>Workstream</h2>'));
   assert.equal(before.includes('heading-note'), false);
+});
+
+test('exported headers use the chosen reporting date', () => {
+  const when = reportingDate('2026-12-14', new Date(2026, 11, 29, 9, 30));
+  const { files } = portfolioFiles({
+    groups: [
+      { name: 'Companies', views: [{ id: 1, name: 'Altera', project_count: 0, engineers: [], projects: [] }] },
+    ],
+  }, when);
+
+  assert.match(files[0].html, /Week 51 · 14 Dec 2026/);
+  assert.match(files[1].html, /14 Dec 2026, 09:30\. Week 51\./);
+});
+
+test('export folder is created once per reporting date', async () => {
+  const entries = new Map([['2026-12-13', 'file']]);
+  const parent = {
+    name: 'reports',
+    async getDirectoryHandle(name, { create = false } = {}) {
+      const kind = entries.get(name);
+      if (kind === 'file') throw new DOMException('file', 'TypeMismatchError');
+      if (!kind && !create) throw new DOMException('missing', 'NotFoundError');
+      entries.set(name, 'directory');
+      return { name };
+    },
+  };
+
+  assert.deepEqual(await createExportFolder(parent, '2026-12-14'), { name: '2026-12-14' });
+  await assert.rejects(createExportFolder(parent, '2026-12-14'), /A folder named 2026-12-14 already exists in reports\./);
+  await assert.rejects(createExportFolder(parent, '2026-12-13'), /A file named 2026-12-13 already exists in reports\./);
 });

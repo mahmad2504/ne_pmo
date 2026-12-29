@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -9,5 +11,8 @@ router = APIRouter(prefix="/api/portfolio-report", tags=["portfolio-report"])
 
 
 @router.get("", dependencies=[Depends(require_reader)])
-def get_portfolio_report(db: Session = Depends(get_db, scope="function")):
-    return portfolio_report(db)
+def get_portfolio_report(
+    as_of: date | None = None,
+    db: Session = Depends(get_db, scope="function"),
+):
+    return portfolio_report(db, as_of=as_of)

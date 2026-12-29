@@ -453,3 +453,68 @@ def test_portfolio_report_omits_leading_summary(client):
     row = report.json()["groups"][0]["views"][0]["projects"][0]
     assert row["name"] == "Labeled"
     assert row["status_text"] == "<p>RTL drop is in.</p>"
+
+
+def test_portfolio_report_as_of_ignores_later_reports(client):
+    group = client.post("/api/project-groups", json={"name": "Bench", "kind": "workstream"})
+    assert group.status_code == 201, group.text
+    group_id = group.json()["id"]
+
+    def project(name):
+        return create_project(
+            client,
+            name=name,
+            status="in_progress",
+            group_ids=[group_id],
+            reports_with_pmo=True,
+            report_cadence_days=7,
+        )
+
+    def report(owner, body, created_at, **extra):
+        created = client.post(
+            f"/api/projects/{owner['id']}/status-reports",
+            json={"body": body, "created_at": created_at, **extra},
+        )
+        assert created.status_code == 201, created.text
+        return created.json()
+
+    def exported(as_of=None):
+        params = {"as_of": as_of} if as_of else {}
+        response = client.get("/api/portfolio-report", params=params)
+        assert response.status_code == 200, response.text
+        return {row["name"]: row for row in response.json()["groups"][0]["views"][0]["projects"]}
+
+    radio = project("Radio")
+    report(radio, "Started", "2020-03-01T00:00:00Z")
+    chosen = report(radio, "On track", "2020-03-10T18:00:00Z", flag="risk")
+    image = client.post(
+        f"/api/projects/{radio['id']}/status-reports/{chosen['id']}/images",
+        files={"file": ("board.png", _PNG, "image/png")},
+    )
+    assert image.status_code == 201, image.text
+    report(radio, "Finished", "2020-03-11T00:00:00Z")
+
+    nimbus = project("Nimbus")
+    child = client.post(
+        f"/api/projects/{nimbus['id']}/sub-projects",
+        json={"name": "Bring-up", "status": "in_progress"},
+    )
+    assert child.status_code == 201, child.text
+    child_id = child.json()["id"]
+    report(nimbus, "Board is up", "2020-03-09T00:00:00Z", sub_project_id=child_id)
+    report(nimbus, "Board shipped", "2020-03-12T00:00:00Z", sub_project_id=child_id)
+
+    later = project("Later")
+    report(later, "Kicked off", "2020-03-15T00:00:00Z")
+
+    rows = exported("2020-03-10")
+    assert rows["Radio"]["status_text"] == "On track"
+    assert rows["Radio"]["flag"] == "risk"
+    assert rows["Radio"]["stale"] is False
+    assert [item["report_id"] for item in rows["Radio"]["attachments"]] == [chosen["id"]]
+    assert rows["Nimbus"]["sub_projects"][0]["status_text"] == "Board is up"
+    assert rows["Later"]["status_text"] == "Awaiting the first status report."
+
+    assert exported("2020-03-09")["Radio"]["stale"] is True
+    assert exported()["Radio"]["status_text"] == "Finished"
+    assert client.get("/api/portfolio-report", params={"as_of": "soon"}).status_code == 422

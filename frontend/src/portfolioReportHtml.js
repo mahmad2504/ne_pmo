@@ -993,6 +993,32 @@ function isoWeek(date) {
   return { week, year };
 }
 
+export function reportingDate(day, now = new Date()) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
+  if (!match) return new Date(now.getTime());
+  const when = new Date(now.getTime());
+  when.setFullYear(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return when;
+}
+
+export async function ensureExportFolderFree(parent, name) {
+  try {
+    await parent.getDirectoryHandle(name);
+  } catch (err) {
+    if (err?.name === 'NotFoundError') return;
+    if (err?.name === 'TypeMismatchError') {
+      throw new Error(`A file named ${name} already exists in ${parent.name}.`);
+    }
+    throw err;
+  }
+  throw new Error(`A folder named ${name} already exists in ${parent.name}.`);
+}
+
+export async function createExportFolder(parent, name) {
+  await ensureExportFolderFree(parent, name);
+  return parent.getDirectoryHandle(name, { create: true });
+}
+
 export function formatReportStamp(when = new Date()) {
   const hours = String(when.getHours()).padStart(2, '0');
   const minutes = String(when.getMinutes()).padStart(2, '0');

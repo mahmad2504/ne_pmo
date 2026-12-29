@@ -1,7 +1,7 @@
 """Portfolio briefings: views nested under company groups."""
 
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
@@ -66,7 +66,9 @@ def _stale(reported_at: datetime | None, cadence: int | None, now: datetime) -> 
     return as_utc(now) - as_utc(reported_at) > timedelta(days=days)
 
 
-def _latest_reports(db: Session) -> dict[tuple[int, int | None], ProjectStatusReport]:
+def _latest_reports(
+    db: Session, as_of: date | None = None
+) -> dict[tuple[int, int | None], ProjectStatusReport]:
     latest: dict[tuple[int, int | None], ProjectStatusReport] = {}
     reports = db.scalars(
         select(ProjectStatusReport).options(
@@ -75,6 +77,8 @@ def _latest_reports(db: Session) -> dict[tuple[int, int | None], ProjectStatusRe
         )
     ).all()
     for report in reports:
+        if as_of is not None and as_utc(report.created_at).date() > as_of:
+            continue
         key = (report.project_id, report.sub_project_id)
         current = latest.get(key)
         if current is None or (report.created_at, report.id) > (current.created_at, current.id):
@@ -223,8 +227,10 @@ def _project_payload(
     return payload
 
 
-def portfolio_report(db: Session, now: datetime | None = None) -> dict:
+def portfolio_report(db: Session, now: datetime | None = None, as_of: date | None = None) -> dict:
     moment = now or utcnow()
+    if as_of is not None:
+        moment = datetime.combine(as_of, as_utc(moment).timetz())
     sets = db.scalars(select(ViewSet).order_by(ViewSet.position, func.lower(ViewSet.name), ViewSet.id)).all()
     views = db.scalars(
         select(ProjectGroup).order_by(ProjectGroup.position, func.lower(ProjectGroup.name), ProjectGroup.id)
@@ -243,7 +249,7 @@ def portfolio_report(db: Session, now: datetime | None = None) -> dict:
         else:
             children[project.parent_id].append(project)
     assigned = _assignments(db)
-    latest = _latest_reports(db)
+    latest = _latest_reports(db, as_of)
 
     def project_views(project_id: int) -> list[dict]:
         member_ids = memberships.get(project_id, set())

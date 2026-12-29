@@ -236,7 +236,9 @@ export const deleteTag = (id) => api(`/api/tags/${id}`, { method: 'DELETE' });
 export const listProjectRoles = () => api('/api/project-roles');
 export const listLocations = () => api('/api/locations');
 export const listLifecycle = () => api('/api/lifecycle');
-export const portfolioReport = () => api('/api/portfolio-report');
+export const portfolioReport = (asOf) => api(
+  asOf ? `/api/portfolio-report?as_of=${encodeURIComponent(asOf)}` : '/api/portfolio-report',
+);
 export const backupProgress = () => api('/api/backup/progress');
 
 export async function downloadBackup() {
